@@ -1,6 +1,6 @@
 name: givt_app
 description: Givt App
-version: 6.8.0
+version: 6.8.1
 publish_to: none
 
 environment:
@@ -26,7 +26,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_bloc: ^9.1.1
-  flutter_blue_plus: ^1.36.8
+  flutter_blue_plus: 1.36.8
+  flutter_blue_plus_platform_interface: 7.0.0
   flutter_inappwebview: ^6.1.5
   flutter_layout_grid: ^2.0.8
   flutter_local_notifications: ^22.0.1
@@ -91,7 +92,7 @@ dependencies:
     path: ./packages/waveform
   backoff: ^1.0.1
   flutter_confetti: ^0.6.0
-  posthog_flutter: ^5.30.0
+  posthog_flutter: ^5.61.3
 
 dev_dependencies:
   flutter_test:
