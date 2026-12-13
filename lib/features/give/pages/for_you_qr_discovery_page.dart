@@ -19,25 +19,91 @@ import 'package:givt_app/shared/widgets/errors/scanner_error_widget.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ForYouQrDiscoveryPage extends StatefulWidget {
   const ForYouQrDiscoveryPage({
     required this.flowContext,
+    this.cameraCubit,
+    this.launchExternalUrl,
+    this.scannerBuilder,
+    this.stopScanner,
+    this.startScanner,
     super.key,
   });
 
   final ForYouFlowContext flowContext;
+  final CameraCubit? cameraCubit;
+  final Future<bool> Function(Uri uri, {required LaunchMode mode})?
+  launchExternalUrl;
+  final Widget Function(
+    BuildContext context,
+    void Function(BarcodeCapture capture) onDetect,
+  )?
+  scannerBuilder;
+  final Future<void> Function()? stopScanner;
+  final Future<void> Function()? startScanner;
+
+  static const Set<String> _pledgeHosts = {
+    'pledge.givtapp.net',
+    'dev-pledge.givtapp.net',
+  };
+
+  /// Returns the first scanned [Uri] whose scheme is `http` or `https` and
+  /// whose host is a supported Givt pledge host, or `null` otherwise.
+  static Uri? extractPledgeUri(List<Barcode> barcodes) {
+    for (final barcode in barcodes) {
+      final rawValue = barcode.rawValue?.trim();
+      if (rawValue == null || rawValue.isEmpty) continue;
+
+      final uri = Uri.tryParse(rawValue);
+      if (uri == null) continue;
+
+      final scheme = uri.scheme.toLowerCase();
+      if (scheme != 'http' && scheme != 'https') continue;
+
+      if (_pledgeHosts.contains(uri.host.toLowerCase())) {
+        return uri;
+      }
+    }
+
+    return null;
+  }
+
+  /// Checks if the given barcodes contain a Givt QR code.
+  /// Returns the encoded medium id if it is a Givt QR code,
+  /// otherwise null.
+  static String? isGivtQRCode(List<Barcode> barcodes) {
+    for (final barcode in barcodes) {
+      final rawValue = barcode.rawValue;
+      if (rawValue == null) continue;
+
+      final uri = Uri.tryParse(rawValue);
+      if (uri == null) continue;
+
+      final encodedMediumId = uri.queryParameters['code'];
+      if (encodedMediumId == null) continue;
+
+      return encodedMediumId;
+    }
+
+    return null;
+  }
 
   @override
   State<ForYouQrDiscoveryPage> createState() => _ForYouQrDiscoveryPageState();
 }
 
-class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
-  final _controller = MobileScannerController();
-  final CameraCubit _cameraCubit = getIt<CameraCubit>();
+class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
+    with WidgetsBindingObserver {
+  MobileScannerController? _controller;
+  late final CameraCubit _cameraCubit;
 
   bool _isProcessing = false;
   bool _isStartingScanner = false;
+  bool _awaitingExternalBrowserReturn = false;
+  bool _isLaunchingExternalUrl = false;
+  bool _resumedDuringExternalLaunch = false;
   double _zoomScale = QrScannerZoom.minScale;
   double _pinchStartZoom = QrScannerZoom.minScale;
   double? _openingZoom;
@@ -49,7 +115,11 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_adoptOpeningZoom);
+    WidgetsBinding.instance.addObserver(this);
+    _cameraCubit = widget.cameraCubit ?? getIt<CameraCubit>();
+    if (widget.scannerBuilder == null) {
+      _controller = MobileScannerController()..addListener(_adoptOpeningZoom);
+    }
   }
 
   @override
@@ -59,9 +129,22 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_awaitingExternalBrowserReturn) {
+      return;
+    }
+    if (_isLaunchingExternalUrl) {
+      _resumedDuringExternalLaunch = true;
+      return;
+    }
+    unawaited(_resumeAfterExternalBrowser());
+  }
+
+  @override
   void dispose() {
-    _controller.removeListener(_adoptOpeningZoom);
-    _controller.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.removeListener(_adoptOpeningZoom);
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -77,14 +160,15 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
   /// platform sends a reading. On iOS that placeholder is 5×, not the view
   /// the camera opened on, so it is ignored.
   void _adoptOpeningZoom() {
-    if (!_awaitingOpeningZoom || _ownsZoom) {
+    final controller = _controller;
+    if (controller == null || !_awaitingOpeningZoom || _ownsZoom) {
       return;
     }
-    if (!_controller.value.isRunning) {
+    if (!controller.value.isRunning) {
       return;
     }
 
-    final reported = _controller.value.zoomScale;
+    final reported = controller.value.zoomScale;
     if (reported == QrScannerZoom.maxScale) {
       return;
     }
@@ -99,25 +183,49 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
     });
   }
 
+  Future<void> _stopScanner() async {
+    final stop = widget.stopScanner;
+    if (stop != null) {
+      await stop();
+      return;
+    }
+    await _controller?.stop();
+  }
+
   Future<void> _restartScannerIfMounted() async {
     if (!mounted || _isStartingScanner) {
+      return;
+    }
+    final start = widget.startScanner;
+    final controller = _controller;
+    if (start == null && (controller == null || controller.value.isRunning)) {
       return;
     }
     _isStartingScanner = true;
     _beginOpeningCapture();
     try {
-      await _controller.start();
+      if (start != null) {
+        await start();
+      } else if (controller != null) {
+        await controller.start();
+      }
+    } on MobileScannerException {
+      return;
     } finally {
       _isStartingScanner = false;
     }
   }
 
   Future<void> _setZoomScale(double next) async {
+    final controller = _controller;
+    if (controller == null) {
+      return;
+    }
     final clamped = QrScannerZoom.clamp(next);
     if (!QrScannerZoom.shouldApply(_zoomScale, clamped)) {
       return;
     }
-    if (!_controller.value.isRunning) {
+    if (!controller.value.isRunning) {
       return;
     }
 
@@ -126,7 +234,7 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
     });
 
     try {
-      await _controller.setZoomScale(clamped);
+      await controller.setZoomScale(clamped);
     } on MobileScannerException {
       return;
     }
@@ -172,6 +280,7 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
   Widget build(BuildContext context) {
     final locals = context.l10n;
     final atRest = QrScannerZoom.isAtRest(_zoomScale, opening: _restZoom);
+    final scannerBuilder = widget.scannerBuilder;
 
     return BlocListener<CameraCubit, CameraState>(
       bloc: _cameraCubit,
@@ -208,13 +317,19 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
               onScaleUpdate: _onScaleUpdate,
               child: Stack(
                 children: [
-                  MobileScanner(
-                    controller: _controller,
-                    errorBuilder: (context, error) =>
-                        ScannerErrorWidget(error: error),
-                    onDetect: (capture) =>
-                        _processBarcode(barcodeCapture: capture),
-                  ),
+                  if (scannerBuilder != null)
+                    scannerBuilder(
+                      context,
+                      (capture) => _processBarcode(barcodeCapture: capture),
+                    )
+                  else
+                    MobileScanner(
+                      controller: _controller,
+                      errorBuilder: (context, error) =>
+                          ScannerErrorWidget(error: error),
+                      onDetect: (capture) =>
+                          _processBarcode(barcodeCapture: capture),
+                    ),
                   const Positioned.fill(
                     child: IgnorePointer(child: QrCodeTarget()),
                   ),
@@ -262,19 +377,73 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
     );
   }
 
+  Future<bool> _launchExternalUrl(Uri uri) {
+    final launcher = widget.launchExternalUrl;
+    if (launcher != null) {
+      return launcher(uri, mode: LaunchMode.externalApplication);
+    }
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _openPledgeUrl(Uri pledgeUri) async {
+    setState(() => _isProcessing = true);
+    _isLaunchingExternalUrl = true;
+    _awaitingExternalBrowserReturn = true;
+    _resumedDuringExternalLaunch = false;
+
+    var launched = false;
+    try {
+      await _stopScanner();
+      if (!mounted) return;
+      launched = await _launchExternalUrl(pledgeUri);
+    } on Object {
+      launched = false;
+    } finally {
+      _isLaunchingExternalUrl = false;
+    }
+
+    if (!mounted) return;
+
+    if (!launched || _resumedDuringExternalLaunch) {
+      await _resumeAfterExternalBrowser();
+    }
+  }
+
+  Future<void> _resumeAfterExternalBrowser() async {
+    if (!_awaitingExternalBrowserReturn) {
+      return;
+    }
+    _awaitingExternalBrowserReturn = false;
+    _resumedDuringExternalLaunch = false;
+    if (!mounted) {
+      return;
+    }
+    setState(() => _isProcessing = false);
+    await _restartScannerIfMounted();
+  }
+
   Future<void> _processBarcode({
     required BarcodeCapture barcodeCapture,
   }) async {
     if (_isProcessing || !mounted) return;
-    if (barcodeCapture.barcodes.isEmpty) return;
+    if (barcodeCapture.barcodes.every((barcode) => barcode.rawValue == null)) {
+      return;
+    }
 
-    final raw = barcodeCapture.barcodes.first.rawValue;
-    if (raw == null) return;
+    final pledgeUri = ForYouQrDiscoveryPage.extractPledgeUri(
+      barcodeCapture.barcodes,
+    );
+    if (pledgeUri != null) {
+      await _openPledgeUrl(pledgeUri);
+      return;
+    }
 
-    final encodedMediumId = isGivtQRCode(barcodeCapture.barcodes);
+    final encodedMediumId = ForYouQrDiscoveryPage.isGivtQRCode(
+      barcodeCapture.barcodes,
+    );
     if (encodedMediumId == null) {
       setState(() => _isProcessing = true);
-      await _controller.stop();
+      await _stopScanner();
       if (!mounted) return;
       final tryAgain = await ForYouQrDiscoveryDialogs.showNonGivtQrDialog(
         context,
@@ -290,7 +459,7 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
     }
 
     setState(() => _isProcessing = true);
-    await _controller.stop();
+    await _stopScanner();
 
     try {
       final mediumId = utf8.decode(base64.decode(encodedMediumId));
@@ -374,25 +543,5 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage> {
         if (!mounted) return;
         _goToForYouList();
     }
-  }
-
-  /// Checks if the given barcodes contain a Givt QR code.
-  /// Returns the encoded medium id if it is a Givt QR code,
-  /// otherwise null.
-  String? isGivtQRCode(List<Barcode> barcodes) {
-    for (final barcode in barcodes) {
-      final rawValue = barcode.rawValue;
-      if (rawValue == null) continue;
-
-      final uri = Uri.tryParse(rawValue);
-      if (uri == null) continue;
-
-      final encodedMediumId = uri.queryParameters['code'];
-      if (encodedMediumId == null) continue;
-
-      return encodedMediumId;
-    }
-
-    return null;
   }
 }
