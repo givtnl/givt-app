@@ -7,7 +7,6 @@ import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/permit_biometric/cubit/permit_biometric_cubit.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/widgets/buttons/custom_green_elevated_button.dart';
 import 'package:givt_app/shared/widgets/buttons/custom_secondary_border_button.dart';
@@ -28,11 +27,34 @@ class _PermitBiometricPageState extends State<PermitBiometricPage> {
   bool _hasLoggedCompleted = false;
 
   @override
+  void initState() {
+    super.initState();
+    _logProposedIfNeeded(context.read<PermitBiometricCubit>().state);
+  }
+
+  void _logProposedIfNeeded(PermitBiometricState state) {
+    if (_wasProposedInRegistration ||
+        !state.permitBiometricRequest.isRegistration ||
+        state.status != PermitBiometricStatus.propose) {
+      return;
+    }
+    _wasProposedInRegistration = true;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.permitBiometric,
+        country: context.read<AuthCubit>().state.user.country,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final country = context.read<AuthCubit>().state.user.country;
 
     return BlocConsumer<PermitBiometricCubit, PermitBiometricState>(
       listener: (context, state) async {
+        _logProposedIfNeeded(state);
+
         if (state.permitBiometricRequest.isRegistration &&
             _wasProposedInRegistration &&
             !_hasLoggedCompleted &&
@@ -58,19 +80,11 @@ class _PermitBiometricPageState extends State<PermitBiometricPage> {
         }
       },
       builder: (BuildContext context, PermitBiometricState state) {
-        return RegistrationStepViewTracker(
-          step: RegistrationStep.permitBiometric,
-          country: country,
-          enabled:
-              state.permitBiometricRequest.isRegistration &&
-              state.status == PermitBiometricStatus.propose,
-          onFirstViewed: () => _wasProposedInRegistration = true,
-          child: Theme(
-            data: AppTheme.lightTheme,
-            child: Scaffold(
-              resizeToAvoidBottomInset: false,
-              body: _buildContent(context, state),
-            ),
+        return Theme(
+          data: AppTheme.lightTheme,
+          child: Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: _buildContent(context, state),
           ),
         );
       },

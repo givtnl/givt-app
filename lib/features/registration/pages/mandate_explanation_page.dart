@@ -8,7 +8,6 @@ import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
@@ -96,7 +95,7 @@ class BacsExplanationPage extends StatelessWidget {
   }
 }
 
-class _MandateSetupIntroScaffold extends StatelessWidget {
+class _MandateSetupIntroScaffold extends StatefulWidget {
   const _MandateSetupIntroScaffold({
     required this.step,
     required this.country,
@@ -112,57 +111,75 @@ class _MandateSetupIntroScaffold extends StatelessWidget {
   final VoidCallback onContinue;
 
   @override
+  State<_MandateSetupIntroScaffold> createState() =>
+      _MandateSetupIntroScaffoldState();
+}
+
+class _MandateSetupIntroScaffoldState
+    extends State<_MandateSetupIntroScaffold> {
+  bool _hasTrackedView = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasTrackedView || ModalRoute.isCurrentOf(context) == false) return;
+    _hasTrackedView = true;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: widget.step,
+        country: widget.country,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return RegistrationStepViewTracker(
-      step: step,
-      country: country,
-      child: FunScaffold(
-        appBar: const FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
-        ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          FunIconGivy.phone(),
-                          const SizedBox(height: 24),
-                          TitleMediumText(
-                            title,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: BodyMediumText(
-                              body,
-                              textAlign: TextAlign.center,
-                              color: FunTheme.of(context).primary20,
-                            ),
-                          ),
-                        ],
-                      ),
+    return FunScaffold(
+      appBar: const FunTopAppBar(
+        variant: FunTopAppBarVariant.white,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
                     ),
-                  );
-                },
-              ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FunIconGivy.phone(),
+                        const SizedBox(height: 24),
+                        TitleMediumText(
+                          widget.title,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: BodyMediumText(
+                            widget.body,
+                            textAlign: TextAlign.center,
+                            color: FunTheme.of(context).primary20,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-            FunButton(
-              onTap: onContinue,
-              text: context.l10n.buttonContinue,
-              analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
-            ),
-          ],
-        ),
+          ),
+          FunButton(
+            onTap: widget.onContinue,
+            text: context.l10n.buttonContinue,
+            analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+          ),
+        ],
       ),
     );
   }

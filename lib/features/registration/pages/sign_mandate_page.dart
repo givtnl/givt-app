@@ -11,7 +11,6 @@ import 'package:givt_app/features/family/shared/widgets/buttons/givt_back_button
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/features/registration/widgets/sign_mandate_detail_row.dart';
 import 'package:givt_app/features/registration/widgets/sign_mandate_uk_dd_footer.dart';
 import 'package:givt_app/features/review_donations/utils/navigation_helper.dart';
@@ -33,8 +32,28 @@ import 'package:go_router/go_router.dart';
 ///
 /// Uses [RegistrationBloc] for signing; [AuthCubit] for the current user.
 /// Editable rows open the same account `showChange*` sheets as personal info.
-class SignMandatePage extends StatelessWidget {
+class SignMandatePage extends StatefulWidget {
   const SignMandatePage({super.key});
+
+  @override
+  State<SignMandatePage> createState() => _SignMandatePageState();
+}
+
+class _SignMandatePageState extends State<SignMandatePage> {
+  @override
+  void initState() {
+    super.initState();
+    final country = context.read<AuthCubit>().state.user.country;
+    final isUk = Country.unitedKingdomCodes().contains(country);
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: isUk
+            ? RegistrationStep.signBacsMandate
+            : RegistrationStep.signSepaMandate,
+        country: country,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,140 +61,132 @@ class SignMandatePage extends StatelessWidget {
     final user = context.watch<AuthCubit>().state.user;
     final registrationState = context.watch<RegistrationBloc>().state;
     final isUk = Country.unitedKingdomCodes().contains(user.country);
-    final step = isUk
-        ? RegistrationStep.signBacsMandate
-        : RegistrationStep.signSepaMandate;
-    return RegistrationStepViewTracker(
-      step: step,
-      country: user.country,
-      child: FunScaffold(
-        appBar: FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
-          title: locals.signMandateConfirmTitle,
-          leading: const GivtBackButtonFlat(),
-        ),
-        body: BlocListener<RegistrationBloc, RegistrationState>(
-          listenWhen: (previous, current) => previous.status != current.status,
-          listener: (context, state) {
-            _handleRegistrationStatus(context, state, user, locals);
-          },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+    return FunScaffold(
+      appBar: FunTopAppBar(
+        variant: FunTopAppBarVariant.white,
+        title: locals.signMandateConfirmTitle,
+        leading: const GivtBackButtonFlat(),
+      ),
+      body: BlocListener<RegistrationBloc, RegistrationState>(
+        listenWhen: (previous, current) => previous.status != current.status,
+        listener: (context, state) {
+          _handleRegistrationStatus(context, state, user, locals);
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SignMandateDetailRow(
+                      label: locals.signMandateRowAccountHolder,
+                      value: '${user.firstName} ${user.lastName}',
+                      leadingIcon: FontAwesomeIcons.solidUser,
+                      leadingIconColor: FamilyAppTheme.primary40,
+                      showEdit: true,
+                      onEdit: () {
+                        AnalyticsHelper.logEvent(
+                          eventName: AnalyticsEventName.onInfoRowClicked,
+                          eventProperties: const {'row_type': 'name'},
+                        );
+                        showChangeNameSheetForUser(context, user);
+                      },
+                    ),
+                    SignMandateDetailRow(
+                      label: locals.signMandateRowEmail,
+                      value: user.email,
+                      leadingIcon: FontAwesomeIcons.solidEnvelope,
+                      leadingIconColor: FamilyAppTheme.primary40,
+                      showEdit: true,
+                      onEdit: () {
+                        AnalyticsHelper.logEvent(
+                          eventName: AnalyticsEventName.onInfoRowClicked,
+                          eventProperties: const {'row_type': 'email'},
+                        );
+                        showChangeEmailSheetForUser(context, user);
+                      },
+                    ),
+                    SignMandateDetailRow(
+                      label: locals.signMandateRowAddress,
+                      value:
+                          '${user.address} ${user.postalCode} ${user.city}, '
+                          '${Country.getCountry(user.country, locals)}',
+                      leadingIcon: FontAwesomeIcons.solidHouse,
+                      leadingIconColor: FamilyAppTheme.primary40,
+                      showEdit: true,
+                      onEdit: () {
+                        AnalyticsHelper.logEvent(
+                          eventName: AnalyticsEventName.onInfoRowClicked,
+                          eventProperties: const {'row_type': 'address'},
+                        );
+                        showChangeAddressSheetForUser(context, user);
+                      },
+                    ),
+                    if (isUk) ...[
                       SignMandateDetailRow(
-                        label: locals.signMandateRowAccountHolder,
-                        value: '${user.firstName} ${user.lastName}',
-                        leadingIcon: FontAwesomeIcons.solidUser,
+                        label: locals.signMandateRowSortCode,
+                        value: SortCodeTextFormatter.formatForDisplay(
+                          user.sortCode,
+                        ),
+                        leadingIcon: FontAwesomeIcons.hashtag,
                         leadingIconColor: FamilyAppTheme.primary40,
-                        showEdit: true,
-                        onEdit: () {
-                          AnalyticsHelper.logEvent(
-                            eventName: AnalyticsEventName.onInfoRowClicked,
-                            eventProperties: const {'row_type': 'name'},
-                          );
-                          showChangeNameSheetForUser(context, user);
-                        },
+                        showEdit: !user.mandateSigned,
+                        onEdit: () => _onEditUkBankDetails(
+                          context,
+                          user,
+                          rowType: 'sort_code',
+                        ),
                       ),
                       SignMandateDetailRow(
-                        label: locals.signMandateRowEmail,
-                        value: user.email,
-                        leadingIcon: FontAwesomeIcons.solidEnvelope,
+                        label: locals.signMandateRowBankAccountNumber,
+                        value: user.accountNumber,
+                        leadingIcon: FontAwesomeIcons.buildingColumns,
                         leadingIconColor: FamilyAppTheme.primary40,
-                        showEdit: true,
-                        onEdit: () {
-                          AnalyticsHelper.logEvent(
-                            eventName: AnalyticsEventName.onInfoRowClicked,
-                            eventProperties: const {'row_type': 'email'},
-                          );
-                          showChangeEmailSheetForUser(context, user);
-                        },
+                        showEdit: !user.mandateSigned,
+                        onEdit: () => _onEditUkBankDetails(
+                          context,
+                          user,
+                          rowType: 'account_number',
+                        ),
                       ),
+                    ] else
                       SignMandateDetailRow(
-                        label: locals.signMandateRowAddress,
-                        value:
-                            '${user.address} ${user.postalCode} ${user.city}, '
-                            '${Country.getCountry(user.country, locals)}',
-                        leadingIcon: FontAwesomeIcons.solidHouse,
+                        label: locals.signMandateRowBankDetails,
+                        value: user.iban,
+                        leadingIcon: FontAwesomeIcons.buildingColumns,
                         leadingIconColor: FamilyAppTheme.primary40,
-                        showEdit: true,
-                        onEdit: () {
-                          AnalyticsHelper.logEvent(
-                            eventName: AnalyticsEventName.onInfoRowClicked,
-                            eventProperties: const {'row_type': 'address'},
-                          );
-                          showChangeAddressSheetForUser(context, user);
-                        },
+                        showEdit: false,
                       ),
-                      if (isUk) ...[
-                        SignMandateDetailRow(
-                          label: locals.signMandateRowSortCode,
-                          value: SortCodeTextFormatter.formatForDisplay(
-                            user.sortCode,
-                          ),
-                          leadingIcon: FontAwesomeIcons.hashtag,
-                          leadingIconColor: FamilyAppTheme.primary40,
-                          showEdit: !user.mandateSigned,
-                          onEdit: () => _onEditUkBankDetails(
-                            context,
-                            user,
-                            rowType: 'sort_code',
-                          ),
-                        ),
-                        SignMandateDetailRow(
-                          label: locals.signMandateRowBankAccountNumber,
-                          value: user.accountNumber,
-                          leadingIcon: FontAwesomeIcons.buildingColumns,
-                          leadingIconColor: FamilyAppTheme.primary40,
-                          showEdit: !user.mandateSigned,
-                          onEdit: () => _onEditUkBankDetails(
-                            context,
-                            user,
-                            rowType: 'account_number',
-                          ),
-                        ),
-                      ] else
-                        SignMandateDetailRow(
-                          label: locals.signMandateRowBankDetails,
-                          value: user.iban,
-                          leadingIcon: FontAwesomeIcons.buildingColumns,
-                          leadingIconColor: FamilyAppTheme.primary40,
-                          showEdit: false,
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              if (isUk)
-                SignMandateUkDdFooter(locals: locals)
-              else
-                BodyMediumText(
-                  locals.signMandateSepaFooter,
-                  textAlign: TextAlign.left,
-                  color: FunTheme.of(context).primary20,
-                ),
-              const SizedBox(height: 16),
-              FunButton(
-                onTap: registrationState.status == RegistrationStatus.loading
-                    ? null
-                    : () => context.read<RegistrationBloc>().add(
-                        RegistrationSignMandate(
-                          guid: user.guid,
-                          appLanguage: locals.localeName,
-                        ),
-                      ),
-                isLoading:
-                    registrationState.status == RegistrationStatus.loading,
-                text: locals.signMandateLinkBankButton,
-                analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+            ),
+            const SizedBox(height: 16),
+            if (isUk)
+              SignMandateUkDdFooter(locals: locals)
+            else
+              BodyMediumText(
+                locals.signMandateSepaFooter,
+                textAlign: TextAlign.left,
+                color: FunTheme.of(context).primary20,
               ),
-            ],
-          ),
+            const SizedBox(height: 16),
+            FunButton(
+              onTap: registrationState.status == RegistrationStatus.loading
+                  ? null
+                  : () => context.read<RegistrationBloc>().add(
+                      RegistrationSignMandate(
+                        guid: user.guid,
+                        appLanguage: locals.localeName,
+                      ),
+                    ),
+              isLoading: registrationState.status == RegistrationStatus.loading,
+              text: locals.signMandateLinkBankButton,
+              analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+            ),
+          ],
         ),
       ),
     );

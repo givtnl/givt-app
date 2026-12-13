@@ -10,7 +10,6 @@ import 'package:givt_app/features/registration/analytics/registration_analytics.
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
 import 'package:givt_app/features/registration/widgets/accept_policy_row.dart';
 import 'package:givt_app/features/registration/widgets/password_requirements_checklist.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
@@ -42,6 +41,7 @@ class _SignUpPageState extends State<SignUpPage> {
   bool _acceptPolicy = false;
   bool isLoading = false;
   bool _obscureText = true;
+  bool _hasTrackedView = false;
   Country _selectedCountry = Country.sortedCountries().first;
 
   @override
@@ -53,6 +53,22 @@ class _SignUpPageState extends State<SignUpPage> {
     _lastNameController = TextEditingController();
     final user = context.read<AuthCubit>().state.user;
     _selectedCountry = Country.fromCode(user.country);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasTrackedView || ModalRoute.isCurrentOf(context) == false) return;
+    _hasTrackedView = true;
+    final userCountry = context.read<AuthCubit>().state.user.country;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.signup,
+        country: userCountry.isNotEmpty
+            ? userCountry
+            : _selectedCountry.countryCode,
+      ),
+    );
   }
 
   @override
@@ -93,64 +109,55 @@ class _SignUpPageState extends State<SignUpPage> {
         }
       },
       builder: (context, state) {
-        final userCountry = context.read<AuthCubit>().state.user.country;
-        final resolvedCountry = userCountry.isNotEmpty
-            ? userCountry
-            : _selectedCountry.countryCode;
-
-        return RegistrationStepViewTracker(
-          step: RegistrationStep.signup,
-          country: resolvedCountry,
-          child: FunScaffold(
-            appBar: FunTopAppBar(
-              variant: FunTopAppBarVariant.white,
-              title: locals.personalInfo,
-              actions: [
-                IconButton(
-                  onPressed: () => const FunFAQBottomSheet().show(context),
-                  icon: const Icon(
-                    Icons.info_rounded,
-                    size: 26,
+        return FunScaffold(
+          appBar: FunTopAppBar(
+            variant: FunTopAppBarVariant.white,
+            title: locals.personalInfo,
+            actions: [
+              IconButton(
+                onPressed: () => const FunFAQBottomSheet().show(context),
+                icon: const Icon(
+                  Icons.info_rounded,
+                  size: 26,
+                ),
+              ),
+            ],
+          ),
+          floatingActionButton: FunButton(
+            onTap: _isEnabled ? _register : null,
+            isDisabled: !_isEnabled,
+            isLoading: isLoading,
+            text: locals.next,
+            analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+          ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        _buildSignUpForm(locals),
+                        const Spacer(),
+                        const SizedBox(height: 16),
+                        AcceptPolicyRow(
+                          onTap: (value) {
+                            setState(() {
+                              _acceptPolicy = value!;
+                            });
+                          },
+                          checkBoxValue: _acceptPolicy,
+                        ),
+                        const SizedBox(height: 80),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-            floatingActionButton: FunButton(
-              onTap: _isEnabled ? _register : null,
-              isDisabled: !_isEnabled,
-              isLoading: isLoading,
-              text: locals.next,
-              analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
-            ),
-            body: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        children: [
-                          _buildSignUpForm(locals),
-                          const Spacer(),
-                          const SizedBox(height: 16),
-                          AcceptPolicyRow(
-                            onTap: (value) {
-                              setState(() {
-                                _acceptPolicy = value!;
-                              });
-                            },
-                            checkBoxValue: _acceptPolicy,
-                          ),
-                          const SizedBox(height: 80),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+              );
+            },
           ),
         );
       },

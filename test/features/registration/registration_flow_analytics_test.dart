@@ -289,6 +289,107 @@ void main() {
   );
 
   testWidgets(
+    'mounting nested child routes directly suppresses obscured parent '
+    'registration_step_viewed events',
+    (tester) async {
+      setPhoneViewport(tester);
+      setUser(ukUser);
+      registrationBloc.add(const RegistrationInit());
+
+      final giftAidRouter = GoRouter(
+        initialLocation:
+            '/${Pages.sepaMandateExplanation.path}/'
+            '${Pages.bacsMandateExplanation.path}/'
+            '${Pages.giftAid.path}',
+        routes: [
+          GoRoute(
+            path: '/',
+            name: Pages.home.name,
+            builder: (_, _) => const SizedBox.shrink(),
+          ),
+          GoRoute(
+            path: '/${Pages.sepaMandateExplanation.path}',
+            name: Pages.sepaMandateExplanation.name,
+            builder: (_, _) => const MandateExplanationPage(),
+            routes: [
+              GoRoute(
+                path: Pages.bacsMandateExplanation.path,
+                name: Pages.bacsMandateExplanation.name,
+                builder: (_, _) => const BacsExplanationPage(),
+                routes: [
+                  GoRoute(
+                    path: Pages.giftAid.path,
+                    name: Pages.giftAid.name,
+                    builder: (context, _) => GiftAidRegistrationPage(
+                      cubit: GiftAidRegistrationCubit(
+                        context.read<AuthCubit>(),
+                        authRepository,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(giftAidRouter.dispose);
+
+      await tester.pumpWidget(wrapRouter(giftAidRouter));
+      await tester.pumpAndSettle();
+
+      expect(eventsNamed('registration_step_viewed'), const [
+        _CapturedEvent(
+          name: 'registration_step_viewed',
+          properties: {
+            'screen_name': 'gift_aid',
+            'country': 'GB',
+          },
+        ),
+      ]);
+
+      captured.clear();
+      final personalInfoRouter = GoRouter(
+        initialLocation:
+            '/${Pages.registration.path}/${Pages.personalInfo.path}',
+        routes: [
+          GoRoute(
+            path: '/',
+            name: Pages.home.name,
+            builder: (_, _) => const SizedBox.shrink(),
+          ),
+          GoRoute(
+            path: '/${Pages.registration.path}',
+            name: Pages.registration.name,
+            builder: (_, _) => const SignUpPage(email: 'uk@givt.app'),
+            routes: [
+              GoRoute(
+                path: Pages.personalInfo.path,
+                name: Pages.personalInfo.name,
+                builder: (_, _) => const PersonalInfoPage(),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(personalInfoRouter.dispose);
+
+      await tester.pumpWidget(wrapRouter(personalInfoRouter));
+      await tester.pumpAndSettle();
+
+      expect(eventsNamed('registration_step_viewed'), const [
+        _CapturedEvent(
+          name: 'registration_step_viewed',
+          properties: {
+            'screen_name': 'personal_info',
+            'country': 'GB',
+          },
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
     'PersonalInfoPage UK logs client validation errors on blur and disabled '
     'continue tap without firing on keystrokes or continue_clicked',
     (tester) async {

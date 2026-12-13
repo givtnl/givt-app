@@ -10,7 +10,6 @@ import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
 import 'package:givt_app/features/permit_biometric/models/permit_biometric_request.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
@@ -18,10 +17,28 @@ import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/utils/util.dart';
 import 'package:go_router/go_router.dart';
 
-class DonationsProcessedSuccessPage extends StatelessWidget {
+class DonationsProcessedSuccessPage extends StatefulWidget {
   const DonationsProcessedSuccessPage({
     super.key,
   });
+
+  @override
+  State<DonationsProcessedSuccessPage> createState() =>
+      _DonationsProcessedSuccessPageState();
+}
+
+class _DonationsProcessedSuccessPageState
+    extends State<DonationsProcessedSuccessPage> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.donationsProcessedSuccess,
+        country: context.read<AuthCubit>().state.user.country,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,46 +63,42 @@ class DonationsProcessedSuccessPage extends StatelessWidget {
       businessDays.toString(),
     );
 
-    return RegistrationStepViewTracker(
-      step: RegistrationStep.donationsProcessedSuccess,
-      country: user.country,
-      child: FunScaffold(
-        canPop: false,
-        body: Column(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Celebration illustration
-                  SvgPicture.asset(
-                    'assets/images/givy_celebration.svg',
-                    width: 200,
-                    height: 200,
-                  ),
-                  const SizedBox(height: 25),
-                  TitleMediumText(
-                    locals.reviewDonationsProcessedTitle,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  BodyMediumText(
-                    description,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
+    return FunScaffold(
+      canPop: false,
+      body: Column(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Celebration illustration
+                SvgPicture.asset(
+                  'assets/images/givy_celebration.svg',
+                  width: 200,
+                  height: 200,
+                ),
+                const SizedBox(height: 25),
+                TitleMediumText(
+                  locals.reviewDonationsProcessedTitle,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                BodyMediumText(
+                  description,
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
-            // Button at the bottom
-            FunButton(
-              onTap: () => _handleDone(context, user.country),
-              text: locals.buttonDone,
-              analyticsEvent: AnalyticsEvent(
-                AnalyticsEventName.continueClicked,
-              ),
+          ),
+          // Button at the bottom
+          FunButton(
+            onTap: () => _handleDone(context, user.country),
+            text: locals.buttonDone,
+            analyticsEvent: AnalyticsEvent(
+              AnalyticsEventName.continueClicked,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

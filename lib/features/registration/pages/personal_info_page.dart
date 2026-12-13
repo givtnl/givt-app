@@ -82,6 +82,12 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     final user = context.read<AuthCubit>().state.user;
     _selectedCountry = Country.fromCode(user.country);
     _selectedPhoneCountry = _selectedCountry;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.personalInfo,
+        country: _selectedCountry.countryCode,
+      ),
+    );
     for (final entry in _fieldFocusNodes.entries) {
       entry.value.addListener(() {
         if (!entry.value.hasFocus) {
@@ -116,187 +122,97 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     final isUk = _isUk;
     final isNl = _selectedCountry.isNetherlands;
     final isUs = _isUs;
-    return RegistrationStepViewTracker(
-      step: RegistrationStep.personalInfo,
-      country: _selectedCountry.countryCode,
-      child: FunScaffold(
-        appBar: FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
-          title: locals.personalInfo,
-          actions: [
-            IconButton(
-              onPressed: () => FunBottomSheet(
-                closeAction: () {
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                },
-                title: locals.personalInfo,
-                content: BodyMediumText(
-                  locals.informationPersonalData,
-                  textAlign: TextAlign.center,
-                ),
-                primaryButton: FunButton(
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    builder: (_) => TermsAndConditionsDialog(
-                      content: locals.policyText,
-                    ),
+    return FunScaffold(
+      appBar: FunTopAppBar(
+        variant: FunTopAppBarVariant.white,
+        title: locals.personalInfo,
+        actions: [
+          IconButton(
+            onPressed: () => FunBottomSheet(
+              closeAction: () {
+                if (context.mounted) {
+                  Navigator.of(context).pop();
+                }
+              },
+              title: locals.personalInfo,
+              content: BodyMediumText(
+                locals.informationPersonalData,
+                textAlign: TextAlign.center,
+              ),
+              primaryButton: FunButton(
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  backgroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  text: locals.readPrivacy,
-                  analyticsEvent: AnalyticsEventName.infoGivingAllowanceClicked
-                      .toEvent(),
+                  builder: (_) => TermsAndConditionsDialog(
+                    content: locals.policyText,
+                  ),
                 ),
-              ).show(context),
-              icon: const Icon(Icons.info_rounded),
-            ),
-          ],
-        ),
-        floatingActionButton: FunButton(
-          onTap: isEnabled ? _onNext : null,
-          onDisabledTap: isLoading ? null : _reportAllCurrentFieldErrors,
-          logDisabledTapAnalytics: false,
-          isDisabled: !isEnabled,
-          isLoading: isLoading,
-          text: locals.next,
-          analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
-        ),
-        body: BlocListener<RegistrationBloc, RegistrationState>(
-          listener: (context, state) {
-            if (state.status == RegistrationStatus.failure) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(locals.registrationErrorTitle),
-                ),
-              );
-              setState(() {
-                isLoading = false;
-              });
-            }
-            if (state.status == RegistrationStatus.confirmPaymentDetails &&
-                !_navigatedToPaymentConfirm) {
-              _navigatedToPaymentConfirm = true;
-              setState(() {
-                isLoading = false;
-              });
-              context.pushReplacementNamed(
-                Pages.registrationPaymentConfirm.name,
-                extra: context.read<RegistrationBloc>(),
-              );
-            }
-          },
-          child: Form(
-            key: _formKey,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Column(
-                        children: [
-                          // For NL: split into street + house number
-                          // For UK: single "Address" field
-                          // For others: "Street name and number"
-                          if (isNl) ...[
-                            _buildTextFormField(
-                              hintText: locals.street,
-                              controller: _address,
-                              onChanged: (_) => _onGeneralFieldChanged(),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return locals.fieldRequired;
-                                }
-                                return null;
-                              },
-                              autofillHints: const [
-                                AutofillHints.streetAddressLine1,
-                              ],
-                              keyboardType: TextInputType.streetAddress,
-                            ),
-                            const SizedBox(height: 16),
-                            _buildTextFormField(
-                              hintText: locals.houseNumber,
-                              controller: _houseNumber,
-                              onChanged: (_) => _onGeneralFieldChanged(),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return locals.fieldRequired;
-                                }
-                                return null;
-                              },
-                              autofillHints: const [
-                                AutofillHints.streetAddressLine2,
-                              ],
-                              keyboardType: TextInputType.streetAddress,
-                            ),
-                          ] else ...[
-                            _buildTextFormField(
-                              hintText: isUk
-                                  ? locals.address
-                                  : locals.streetAndHouseNumber,
-                              controller: _address,
-                              onChanged: (_) => _onGeneralFieldChanged(),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return locals.fieldRequired;
-                                }
-                                return null;
-                              },
-                              autofillHints: const [
-                                AutofillHints.fullStreetAddress,
-                              ],
-                              keyboardType: TextInputType.streetAddress,
-                            ),
-                          ],
-                          const SizedBox(height: 16),
+                text: locals.readPrivacy,
+                analyticsEvent: AnalyticsEventName.infoGivingAllowanceClicked
+                    .toEvent(),
+              ),
+            ).show(context),
+            icon: const Icon(Icons.info_rounded),
+          ),
+        ],
+      ),
+      floatingActionButton: FunButton(
+        onTap: isEnabled ? _onNext : null,
+        onDisabledTap: isLoading ? null : _reportAllCurrentFieldErrors,
+        logDisabledTapAnalytics: false,
+        isDisabled: !isEnabled,
+        isLoading: isLoading,
+        text: locals.next,
+        analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+      ),
+      body: BlocListener<RegistrationBloc, RegistrationState>(
+        listener: (context, state) {
+          if (state.status == RegistrationStatus.failure) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(locals.registrationErrorTitle),
+              ),
+            );
+            setState(() {
+              isLoading = false;
+            });
+          }
+          if (state.status == RegistrationStatus.confirmPaymentDetails &&
+              !_navigatedToPaymentConfirm) {
+            _navigatedToPaymentConfirm = true;
+            setState(() {
+              isLoading = false;
+            });
+            context.pushReplacementNamed(
+              Pages.registrationPaymentConfirm.name,
+              extra: context.read<RegistrationBloc>(),
+            );
+          }
+        },
+        child: Form(
+          key: _formKey,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: constraints.maxHeight,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        // For NL: split into street + house number
+                        // For UK: single "Address" field
+                        // For others: "Street name and number"
+                        if (isNl) ...[
                           _buildTextFormField(
-                            hintText: locals.postalCode,
-                            controller: _postalCode,
-                            focusNode: _postalCodeFocus,
-                            toUpperCase: isUk,
-                            onChanged: (_) => _onFieldUpdated(
-                              RegistrationValidationField.postcode,
-                            ),
-                            validator: (value) {
-                              final error = validatePostalCode(
-                                value,
-                                isUk: isUk,
-                              );
-                              if (error ==
-                                  PersonalInfoValidationError.required) {
-                                return locals.fieldRequired;
-                              }
-                              if (error ==
-                                  PersonalInfoValidationError.invalidPostcode) {
-                                return locals.enterValidPostcode;
-                              }
-                              if (isUk) {
-                                final formattedPostCode = Util.formatUkPostCode(
-                                  value,
-                                );
-                                if (formattedPostCode != null &&
-                                    formattedPostCode != _postalCode.text) {
-                                  _postalCode.text = formattedPostCode;
-                                }
-                              }
-                              return null;
-                            },
-                            autofillHints: const [AutofillHints.postalCode],
-                            keyboardType: TextInputType.streetAddress,
-                          ),
-                          const SizedBox(height: 16),
-                          _buildTextFormField(
-                            hintText: locals.city,
-                            controller: _city,
+                            hintText: locals.street,
+                            controller: _address,
                             onChanged: (_) => _onGeneralFieldChanged(),
                             validator: (value) {
                               if (value == null || value.isEmpty) {
@@ -304,82 +220,155 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                               }
                               return null;
                             },
-                            autofillHints: const [AutofillHints.addressCity],
+                            autofillHints: const [
+                              AutofillHints.streetAddressLine1,
+                            ],
                             keyboardType: TextInputType.streetAddress,
                           ),
                           const SizedBox(height: 16),
-                          _buildCountryAndMobileNumber(
-                            locals,
-                            context,
+                          _buildTextFormField(
+                            hintText: locals.houseNumber,
+                            controller: _houseNumber,
+                            onChanged: (_) => _onGeneralFieldChanged(),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return locals.fieldRequired;
+                              }
+                              return null;
+                            },
+                            autofillHints: const [
+                              AutofillHints.streetAddressLine2,
+                            ],
+                            keyboardType: TextInputType.streetAddress,
                           ),
-                          // const Spacer(),
-                          const SizedBox(height: 32),
-                          // Bank details section header for UK and NL
-                          if (!isUs && (isUk || isNl)) ...[
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: LabelLargeText(locals.bankDetails),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          if (!isUs)
-                            PaymentSystemTab(
-                              isUK: isUk,
-                              bankAccount: bankAccount,
-                              ibanNumber: ibanNumber,
-                              sortCode: sortCode,
-                              bankAccountFocus: _bankAccountFocus,
-                              ibanNumberFocus: _ibanNumberFocus,
-                              sortCodeFocus: _sortCodeFocus,
-                              onFieldChanged: (value) {
-                                if (isUk) {
-                                  var updated = false;
-                                  if (sortCode.text != _lastSortCode) {
-                                    _lastSortCode = sortCode.text;
-                                    _onFieldUpdated(
-                                      RegistrationValidationField.sortCode,
-                                    );
-                                    updated = true;
-                                  }
-                                  if (bankAccount.text != _lastBankAccount) {
-                                    _lastBankAccount = bankAccount.text;
-                                    _onFieldUpdated(
-                                      RegistrationValidationField.accountNumber,
-                                    );
-                                    updated = true;
-                                  }
-                                  if (!updated) {
-                                    setState(() {});
-                                  }
-                                } else {
-                                  if (ibanNumber.text != _lastIban) {
-                                    _lastIban = ibanNumber.text;
-                                    _onFieldUpdated(
-                                      RegistrationValidationField.iban,
-                                    );
-                                  } else {
-                                    setState(() {});
-                                  }
+                        ] else ...[
+                          _buildTextFormField(
+                            hintText: isUk
+                                ? locals.address
+                                : locals.streetAndHouseNumber,
+                            controller: _address,
+                            onChanged: (_) => _onGeneralFieldChanged(),
+                            validator: (value) {
+                              if (value == null || value.isEmpty) {
+                                return locals.fieldRequired;
+                              }
+                              return null;
+                            },
+                            autofillHints: const [
+                              AutofillHints.fullStreetAddress,
+                            ],
+                            keyboardType: TextInputType.streetAddress,
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        _buildTextFormField(
+                          hintText: locals.postalCode,
+                          controller: _postalCode,
+                          focusNode: _postalCodeFocus,
+                          toUpperCase: isUk,
+                          onChanged: (_) => _onFieldUpdated(
+                            RegistrationValidationField.postcode,
+                          ),
+                          validator: (value) {
+                            final error = validatePostalCode(
+                              value,
+                              isUk: isUk,
+                            );
+                            if (error == PersonalInfoValidationError.required) {
+                              return locals.fieldRequired;
+                            }
+                            if (error ==
+                                PersonalInfoValidationError.invalidPostcode) {
+                              return locals.enterValidPostcode;
+                            }
+                            if (isUk) {
+                              final formattedPostCode = Util.formatUkPostCode(
+                                value,
+                              );
+                              if (formattedPostCode != null &&
+                                  formattedPostCode != _postalCode.text) {
+                                _postalCode.text = formattedPostCode;
+                              }
+                            }
+                            return null;
+                          },
+                          autofillHints: const [AutofillHints.postalCode],
+                          keyboardType: TextInputType.streetAddress,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildTextFormField(
+                          hintText: locals.city,
+                          controller: _city,
+                          onChanged: (_) => _onGeneralFieldChanged(),
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return locals.fieldRequired;
+                            }
+                            return null;
+                          },
+                          autofillHints: const [AutofillHints.addressCity],
+                          keyboardType: TextInputType.streetAddress,
+                        ),
+                        const SizedBox(height: 16),
+                        _buildCountryAndMobileNumber(
+                          locals,
+                          context,
+                        ),
+                        // const Spacer(),
+                        const SizedBox(height: 32),
+                        // Bank details section header for UK and NL
+                        if (!isUs && (isUk || isNl)) ...[
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: LabelLargeText(locals.bankDetails),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        if (!isUs)
+                          PaymentSystemTab(
+                            isUK: isUk,
+                            bankAccount: bankAccount,
+                            ibanNumber: ibanNumber,
+                            sortCode: sortCode,
+                            bankAccountFocus: _bankAccountFocus,
+                            ibanNumberFocus: _ibanNumberFocus,
+                            sortCodeFocus: _sortCodeFocus,
+                            onFieldChanged: (value) {
+                              if (isUk) {
+                                var updated = false;
+                                if (sortCode.text != _lastSortCode) {
+                                  _lastSortCode = sortCode.text;
+                                  _onFieldUpdated(
+                                    RegistrationValidationField.sortCode,
+                                  );
+                                  updated = true;
                                 }
-                              },
-                              onPaymentChanged: (value) {
-                                if (value == 0) {
-                                  bankAccount.clear();
-                                  sortCode.clear();
-                                  if (isUk) {
-                                    _showWarningDialog(
-                                      message: locals.alertSepaMessage(
-                                        Country.getCountry(
-                                          _selectedCountry.countryCode,
-                                          locals,
-                                        ),
-                                      ),
-                                    );
-                                  }
+                                if (bankAccount.text != _lastBankAccount) {
+                                  _lastBankAccount = bankAccount.text;
+                                  _onFieldUpdated(
+                                    RegistrationValidationField.accountNumber,
+                                  );
+                                  updated = true;
+                                }
+                                if (!updated) {
                                   setState(() {});
-                                  return;
                                 }
-                                if (!isUk) {
+                              } else {
+                                if (ibanNumber.text != _lastIban) {
+                                  _lastIban = ibanNumber.text;
+                                  _onFieldUpdated(
+                                    RegistrationValidationField.iban,
+                                  );
+                                } else {
+                                  setState(() {});
+                                }
+                              }
+                            },
+                            onPaymentChanged: (value) {
+                              if (value == 0) {
+                                bankAccount.clear();
+                                sortCode.clear();
+                                if (isUk) {
                                   _showWarningDialog(
                                     message: locals.alertSepaMessage(
                                       Country.getCountry(
@@ -389,19 +378,31 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
                                     ),
                                   );
                                 }
-                                setState(ibanNumber.clear);
-                              },
-                            ),
-                          const SizedBox(
-                            height: 80,
+                                setState(() {});
+                                return;
+                              }
+                              if (!isUk) {
+                                _showWarningDialog(
+                                  message: locals.alertSepaMessage(
+                                    Country.getCountry(
+                                      _selectedCountry.countryCode,
+                                      locals,
+                                    ),
+                                  ),
+                                );
+                              }
+                              setState(ibanNumber.clear);
+                            },
                           ),
-                        ],
-                      ),
+                        const SizedBox(
+                          height: 80,
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

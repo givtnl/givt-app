@@ -12,7 +12,6 @@ import 'package:givt_app/features/donation_overview/models/donation_item.dart';
 import 'package:givt_app/features/donation_overview/widgets/donation_list_item.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
-import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/features/review_donations/cubit/review_donations_cubit.dart';
 import 'package:givt_app/features/review_donations/models/review_donations_uimodel.dart';
 import 'package:givt_app/l10n/l10n.dart';
@@ -43,6 +42,12 @@ class _ReviewDonationsPageState extends State<ReviewDonationsPage> {
     country = context.read<AuthCubit>().state.user.country;
     _cubit = getIt<ReviewDonationsCubit>();
     _cubit.init();
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.reviewDonations,
+        country: country,
+      ),
+    );
   }
 
   @override
@@ -53,15 +58,11 @@ class _ReviewDonationsPageState extends State<ReviewDonationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return RegistrationStepViewTracker(
-      step: RegistrationStep.reviewDonations,
-      country: country,
-      child: BaseStateConsumer(
-        cubit: _cubit,
-        onData: _buildScaffold,
-        onLoading: (context) => _buildLoadingScaffold(),
-        onError: _buildErrorScaffold,
-      ),
+    return BaseStateConsumer(
+      cubit: _cubit,
+      onData: _buildScaffold,
+      onLoading: (context) => _buildLoadingScaffold(),
+      onError: _buildErrorScaffold,
     );
   }
 
