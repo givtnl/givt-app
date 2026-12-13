@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:givt_app/app/injection/injection.dart';
+import 'package:givt_app/app/routes/app_router.dart';
 import 'package:givt_app/app/routes/pages.dart';
 import 'package:givt_app/core/enums/collect_group_type.dart';
 import 'package:givt_app/core/enums/country.dart';
@@ -42,12 +44,21 @@ class _FakeNetworkInfo with NetworkInfo {
   @override
   bool isConnected;
 
+  final _controller = StreamController<bool>.broadcast();
+
   @override
-  Stream<bool> hasInternetConnectionStream() => const Stream.empty();
+  Stream<bool> hasInternetConnectionStream() => _controller.stream;
+
+  void emitConnected({required bool connected}) {
+    isConnected = connected;
+    _controller.add(connected);
+  }
+
+  Future<void> dispose() => _controller.close();
 }
 
 class _FakeApiService extends APIService {
-  _FakeApiService(RequestHelper requestHelper) : super(requestHelper);
+  _FakeApiService(super.requestHelper);
 
   @override
   Future<FeaturedCollectGroup?> getFeaturedDoorToDoorCollectGroup() async =>
@@ -70,8 +81,10 @@ class _RecordingGoalsRepository with OrganisationGoalsRepository {
   }
 
   @override
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId) async =>
-      const OrganisationGoalsResponse();
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  }) async => const OrganisationGoalsResponse();
 
   @override
   void clearCache() {}
@@ -142,6 +155,10 @@ void main() {
     );
   });
 
+  tearDown(() async {
+    await networkInfo.dispose();
+  });
+
   Future<GoRouter> pumpHome(WidgetTester tester) async {
     final preferences = await SharedPreferences.getInstance();
     final organisationBloc = OrganisationBloc(
@@ -151,6 +168,7 @@ void main() {
     );
     final router = GoRouter(
       initialLocation: Pages.home.path,
+      observers: [AppRouter.routeObserver],
       routes: [
         GoRoute(
           path: Pages.home.path,
@@ -237,4 +255,47 @@ void main() {
     expect(goalsRepository.calls, isEmpty);
     expect(find.text('3 Collection Goals'), findsNothing);
   });
+
+  testWidgets(
+    'refetches on paused-to-resumed and ignores inactive-to-resumed',
+    (tester) async {
+      await pumpHome(tester);
+      final callsAfterOpen = goalsRepository.calls.length;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(goalsRepository.calls, hasLength(callsAfterOpen));
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(goalsRepository.calls, hasLength(callsAfterOpen + 1));
+      expect(goalsRepository.calls.last.forceRefresh, isTrue);
+    },
+  );
+
+  testWidgets(
+    'hides collection and general goal counts when going offline',
+    (tester) async {
+      goalsRepository.summary = const OrganisationGoalsSummary(
+        allocationsCount: 2,
+        qrCodesCount: 1,
+      );
+
+      await pumpHome(tester);
+      expect(find.text('2 Collection Goals'), findsWidgets);
+      expect(find.text('1 General Goal'), findsWidgets);
+
+      networkInfo.emitConnected(connected: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 Collection Goals'), findsNothing);
+      expect(find.text('1 General Goal'), findsNothing);
+    },
+  );
 }

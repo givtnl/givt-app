@@ -53,8 +53,10 @@ class FakeOrganisationGoalsRepository with OrganisationGoalsRepository {
   }) async => const OrganisationGoalsSummary.empty();
 
   @override
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId) async =>
-      const OrganisationGoalsResponse();
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  }) async => const OrganisationGoalsResponse();
 
   @override
   void clearCache() {}

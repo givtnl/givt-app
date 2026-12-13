@@ -6,46 +6,49 @@ mixin OrganisationGoalsRepository {
     String collectGroupId, {
     bool forceRefresh = false,
   });
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId);
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  });
 
   void clearCache();
 }
 
 class OrganisationGoalsRepositoryImpl with OrganisationGoalsRepository {
-  OrganisationGoalsRepositoryImpl(this._apiService);
+  OrganisationGoalsRepositoryImpl(
+    this._apiService, {
+    this.cacheTtl = const Duration(minutes: 5),
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final APIService _apiService;
-  final Map<String, OrganisationGoalsSummary> _cache = {};
-  final Map<String, OrganisationGoalsResponse> _goalsCache = {};
+  final Duration cacheTtl;
+  final DateTime Function() _now;
+  final Map<String, ({OrganisationGoalsResponse response, DateTime fetchedAt})>
+  _goalsCache = {};
 
   @override
   Future<OrganisationGoalsSummary> fetchGoalsSummary(
     String collectGroupId, {
     bool forceRefresh = false,
   }) async {
-    if (!forceRefresh && _cache.containsKey(collectGroupId)) {
-      return _cache[collectGroupId]!;
-    }
-
-    final response = await _apiService.fetchOrganisationGoals(collectGroupId);
-    final list = _extractList(response);
-    final first = list.isEmpty
-        ? const OrganisationGoalsResponse()
-        : _filterQrCodesWithoutName(
-            OrganisationGoalsResponse.fromJson(list.first),
-          );
-    final summary = first.toSummary();
-    _cache[collectGroupId] = summary;
-    if (forceRefresh) {
-      _goalsCache.remove(collectGroupId);
-    }
-    return summary;
+    final goals = await fetchGoals(
+      collectGroupId,
+      forceRefresh: forceRefresh,
+    );
+    return goals.toSummary();
   }
 
   @override
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId) async {
-    if (_goalsCache.containsKey(collectGroupId)) {
-      return _goalsCache[collectGroupId]!;
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  }) async {
+    final cached = _goalsCache[collectGroupId];
+    if (!forceRefresh &&
+        cached != null &&
+        _now().difference(cached.fetchedAt) < cacheTtl) {
+      return cached.response;
     }
 
     final response = await _apiService.fetchOrganisationGoals(collectGroupId);
@@ -56,8 +59,7 @@ class OrganisationGoalsRepositoryImpl with OrganisationGoalsRepository {
             OrganisationGoalsResponse.fromJson(list.first),
           );
 
-    _goalsCache[collectGroupId] = first;
-    _cache[collectGroupId] = first.toSummary();
+    _goalsCache[collectGroupId] = (response: first, fetchedAt: _now());
     return first;
   }
 
@@ -102,7 +104,6 @@ class OrganisationGoalsRepositoryImpl with OrganisationGoalsRepository {
 
   @override
   void clearCache() {
-    _cache.clear();
     _goalsCache.clear();
   }
 }

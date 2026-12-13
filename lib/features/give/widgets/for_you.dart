@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/injection/injection.dart';
+import 'package:givt_app/app/routes/app_router.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
@@ -14,6 +15,7 @@ import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
 import 'package:givt_app/shared/models/collect_group.dart';
+import 'package:givt_app/shared/models/organisation_goals.dart';
 import 'package:givt_app/utils/utils.dart';
 import 'package:go_router/go_router.dart';
 
@@ -31,12 +33,16 @@ class ForYou extends StatefulWidget {
 }
 
 class _ForYouState extends State<ForYou>
-    with AutomaticKeepAliveClientMixin<ForYou>, WidgetsBindingObserver {
+    with
+        AutomaticKeepAliveClientMixin<ForYou>,
+        WidgetsBindingObserver,
+        RouteAware {
   late final ForYouGoalsCubit _goalsCubit;
   late final FeaturedDoorToDoorCubit _featuredDoorToDoorCubit;
   late final PageController _favoritesController;
-  GoRouterDelegate? _routerDelegate;
-  String? _routePath;
+  ModalRoute<void>? _subscribedRoute;
+  bool _wasPaused = false;
+  bool _hasRefreshedFavorites = false;
   int _favoritesIndex = 0;
 
   static const double _sidePadding = 8;
@@ -49,53 +55,65 @@ class _ForYouState extends State<ForYou>
     _favoritesController = PageController(viewportFraction: 0.92);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || _hasRefreshedFavorites) {
         return;
       }
-      final delegate = GoRouter.of(context).routerDelegate;
-      _routerDelegate = delegate;
-      _routePath = delegate.currentConfiguration.uri.path;
-      delegate.addListener(_onHomeRouteChanged);
-      _refreshFavoriteGoals();
+      final organisationState = context.read<OrganisationBloc>().state;
+      if (_favoriteOrganisations(organisationState).isNotEmpty) {
+        _refreshFavoriteGoals();
+      }
     });
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is ModalRoute<void> && route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        AppRouter.routeObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      AppRouter.routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    _refreshFavoriteGoals();
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted) {
+    if (state == AppLifecycleState.paused) {
+      _wasPaused = true;
       return;
     }
-    final path = _routerDelegate?.currentConfiguration.uri.path;
-    if (path == Pages.home.path) {
+    if (state != AppLifecycleState.resumed || !_wasPaused || !mounted) {
+      return;
+    }
+    _wasPaused = false;
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
       _refreshFavoriteGoals();
     }
   }
 
-  void _onHomeRouteChanged() {
-    final delegate = _routerDelegate;
-    if (!mounted || delegate == null) {
-      return;
-    }
-    final path = delegate.currentConfiguration.uri.path;
-    final previousPath = _routePath;
-    _routePath = path;
-    if (previousPath != path && path == Pages.home.path) {
-      _refreshFavoriteGoals();
-    }
+  List<CollectGroup> _favoriteOrganisations(OrganisationState state) {
+    final favoriteIds = state.favoritedOrganisations.toSet();
+    return state.filteredOrganisations
+        .where((org) => favoriteIds.contains(org.nameSpace))
+        .toList();
   }
 
   void _refreshFavoriteGoals() {
     if (!mounted) {
       return;
     }
+    _hasRefreshedFavorites = true;
     final organisationState = context.read<OrganisationBloc>().state;
-    final favoriteIds = organisationState.favoritedOrganisations
-        .where(
-          (id) => organisationState.filteredOrganisations.any(
-            (org) => org.nameSpace == id,
-          ),
-        )
-        .toList();
+    final favoriteIds = _favoriteOrganisations(
+      organisationState,
+    ).map((org) => org.nameSpace).toList();
     _goalsCubit.loadForFavorites(favoriteIds);
   }
 
@@ -104,7 +122,7 @@ class _ForYouState extends State<ForYou>
 
   @override
   void dispose() {
-    _routerDelegate?.removeListener(_onHomeRouteChanged);
+    AppRouter.routeObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     _goalsCubit.close();
     _featuredDoorToDoorCubit.close();
@@ -121,15 +139,13 @@ class _ForYouState extends State<ForYou>
           previous.favoritedOrganisations != current.favoritedOrganisations ||
           previous.filteredOrganisations != current.filteredOrganisations,
       listener: (context, state) {
-        _refreshFavoriteGoals();
+        if (ModalRoute.of(context)?.isCurrent ?? true) {
+          _refreshFavoriteGoals();
+        }
       },
       child: BlocBuilder<OrganisationBloc, OrganisationState>(
         builder: (context, state) {
-          final favoriteOrganisations = state.filteredOrganisations
-              .where(
-                (org) => state.favoritedOrganisations.contains(org.nameSpace),
-              )
-              .toList();
+          final favoriteOrganisations = _favoriteOrganisations(state);
           final sortedFavoriteOrganisations = sortForYouFavoriteCards(
             favoriteOrganisations,
           );
@@ -342,6 +358,16 @@ class _ForYouState extends State<ForYou>
     );
   }
 
+  OrganisationGoalsSummary? _visibleSummaryFor(
+    CollectGroup organisation,
+    ForYouGoalsState goalsState,
+  ) {
+    if (goalsState.isOffline) {
+      return null;
+    }
+    return goalsState.summariesByCollectGroupId[organisation.nameSpace];
+  }
+
   Widget _buildFavoritesCarousel(
     BuildContext context,
     List<CollectGroup> favoriteOrganisations,
@@ -352,9 +378,6 @@ class _ForYouState extends State<ForYou>
         // Invisible cards to define stack height
         // using the tallest favorite card.
         ...favoriteOrganisations.map((organisation) {
-          final summary =
-              goalsState.summariesByCollectGroupId[organisation.nameSpace];
-          final showCounts = !goalsState.isOffline && summary != null;
           return IgnorePointer(
             child: Opacity(
               opacity: 0,
@@ -363,8 +386,7 @@ class _ForYouState extends State<ForYou>
                 child: _buildFavoriteCard(
                   context,
                   organisation: organisation,
-                  goalsState: goalsState,
-                  showCounts: showCounts,
+                  summary: _visibleSummaryFor(organisation, goalsState),
                 ),
               ),
             ),
@@ -394,16 +416,12 @@ class _ForYouState extends State<ForYou>
                 );
               }
               final organisation = favoriteOrganisations[index];
-              final summary =
-                  goalsState.summariesByCollectGroupId[organisation.nameSpace];
-              final showCounts = !goalsState.isOffline && summary != null;
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: _buildFavoriteCard(
                   context,
                   organisation: organisation,
-                  goalsState: goalsState,
-                  showCounts: showCounts,
+                  summary: _visibleSummaryFor(organisation, goalsState),
                 ),
               );
             },
@@ -416,16 +434,13 @@ class _ForYouState extends State<ForYou>
   Widget _buildFavoriteCard(
     BuildContext context, {
     required CollectGroup organisation,
-    required ForYouGoalsState goalsState,
-    required bool showCounts,
+    required OrganisationGoalsSummary? summary,
   }) {
     final theme = FunTheme.of(context);
-    final summary =
-        goalsState.summariesByCollectGroupId[organisation.nameSpace];
     final allocationsCount = summary?.allocationsCount ?? 0;
-    final hasAllocationGoals = summary != null && allocationsCount > 0;
-    final hasGeneralGoals =
-        showCounts && summary != null && summary.qrCodesCount > 0;
+    final qrCodesCount = summary?.qrCodesCount ?? 0;
+    final hasAllocationGoals = allocationsCount > 0;
+    final hasGeneralGoals = qrCodesCount > 0;
     final hasAnyGoalText = hasAllocationGoals || hasGeneralGoals;
 
     return IntrinsicHeight(
@@ -492,10 +507,10 @@ class _ForYouState extends State<ForYou>
                       ),
                     if (hasGeneralGoals)
                       BodySmallText(
-                        summary.qrCodesCount == 1
+                        qrCodesCount == 1
                             ? context.l10n.forYouGoalsCountGeneralOne
                             : context.l10n.forYouGoalsCountGeneralMany(
-                                summary.qrCodesCount,
+                                qrCodesCount,
                               ),
                         color: theme.primary20,
                       ),
