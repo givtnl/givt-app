@@ -44,15 +44,58 @@ class OrganisationGoalsResponse extends Equatable {
   final List<OrganisationAllocation> allocations;
   final List<OrganisationQrCode> qrCodes;
 
+  /// Deduplicates and sorts allocations into the 1..3 collection goal slots
+  /// rendered by the giving screen so counts and displayed goals stay in sync.
+  List<IndexedOrganisationAllocation> get indexedAllocations {
+    final perGoal = <int, OrganisationAllocation>{};
+
+    for (var listIndex = 0; listIndex < allocations.length; listIndex++) {
+      final allocation = allocations[listIndex];
+      final parsedGoalIndex = int.tryParse(allocation.collectId);
+      final resolvedGoalIndex =
+          parsedGoalIndex != null &&
+              parsedGoalIndex >= 1 &&
+              parsedGoalIndex <= 3
+          ? parsedGoalIndex
+          : listIndex + 1;
+      if (resolvedGoalIndex < 1 || resolvedGoalIndex > 3) {
+        continue;
+      }
+      perGoal.putIfAbsent(resolvedGoalIndex, () => allocation);
+    }
+
+    final sortedGoalIndexes = perGoal.keys.toList()..sort();
+    return [
+      for (final goalIndex in sortedGoalIndexes)
+        IndexedOrganisationAllocation(
+          goalIndex: goalIndex,
+          allocation: perGoal[goalIndex]!,
+        ),
+    ];
+  }
+
   OrganisationGoalsSummary toSummary() {
     return OrganisationGoalsSummary(
-      allocationsCount: allocations.length,
+      allocationsCount: indexedAllocations.length,
       qrCodesCount: qrCodes.length,
     );
   }
 
   @override
   List<Object> get props => [allocations, qrCodes];
+}
+
+class IndexedOrganisationAllocation extends Equatable {
+  const IndexedOrganisationAllocation({
+    required this.goalIndex,
+    required this.allocation,
+  });
+
+  final int goalIndex;
+  final OrganisationAllocation allocation;
+
+  @override
+  List<Object> get props => [goalIndex, allocation];
 }
 
 class OrganisationAllocation extends Equatable {

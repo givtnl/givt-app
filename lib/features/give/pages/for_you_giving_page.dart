@@ -664,7 +664,7 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
 
   void _setupCollectionLinesFromResponse(OrganisationGoalsResponse response) {
     var lines = <ForYouGoalLineKind>[];
-    final indexedAllocations = _extractIndexedAllocations(response.allocations);
+    final indexedAllocations = response.indexedAllocations;
 
     if (indexedAllocations.isEmpty) {
       final organisation = widget.flowContext.selectedOrganisation;
@@ -694,36 +694,6 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
     }
 
     _applyLines(lines);
-  }
-
-  List<_IndexedAllocation> _extractIndexedAllocations(
-    List<OrganisationAllocation> allocations,
-  ) {
-    final perGoal = <int, OrganisationAllocation>{};
-
-    for (var listIndex = 0; listIndex < allocations.length; listIndex++) {
-      final allocation = allocations[listIndex];
-      final parsedGoalIndex = int.tryParse(allocation.collectId);
-      final resolvedGoalIndex =
-          parsedGoalIndex != null &&
-              parsedGoalIndex >= 1 &&
-              parsedGoalIndex <= 3
-          ? parsedGoalIndex
-          : listIndex + 1;
-      if (resolvedGoalIndex < 1 || resolvedGoalIndex > 3) {
-        continue;
-      }
-      perGoal.putIfAbsent(resolvedGoalIndex, () => allocation);
-    }
-
-    final sortedGoalIndexes = perGoal.keys.toList()..sort();
-    return [
-      for (final goalIndex in sortedGoalIndexes)
-        _IndexedAllocation(
-          goalIndex: goalIndex,
-          allocation: perGoal[goalIndex]!,
-        ),
-    ];
   }
 
   String _resolveCollectionTitle(
@@ -823,14 +793,4 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
 
     return initialAmount.toStringAsFixed(2).replaceAll('.', _decimalSeparator);
   }
-}
-
-class _IndexedAllocation {
-  const _IndexedAllocation({
-    required this.goalIndex,
-    required this.allocation,
-  });
-
-  final int goalIndex;
-  final OrganisationAllocation allocation;
 }

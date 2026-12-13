@@ -29,7 +29,10 @@ class _FakeOrganisationGoalsRepository with OrganisationGoalsRepository {
   }) async => const OrganisationGoalsSummary.empty();
 
   @override
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId) async {
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  }) async {
     fetchCount++;
     return onFetch();
   }

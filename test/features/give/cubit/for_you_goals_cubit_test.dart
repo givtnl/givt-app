@@ -17,6 +17,11 @@ class _FakeNetworkInfo with NetworkInfo {
   @override
   Stream<bool> hasInternetConnectionStream() => _controller.stream;
 
+  void emitConnected({required bool connected}) {
+    isConnected = connected;
+    _controller.add(connected);
+  }
+
   Future<void> dispose() => _controller.close();
 }
 
@@ -40,7 +45,10 @@ class _FakeGoalsRepository with OrganisationGoalsRepository {
   }
 
   @override
-  Future<OrganisationGoalsResponse> fetchGoals(String collectGroupId) async {
+  Future<OrganisationGoalsResponse> fetchGoals(
+    String collectGroupId, {
+    bool forceRefresh = false,
+  }) async {
     return const OrganisationGoalsResponse();
   }
 
@@ -54,7 +62,7 @@ void main() {
     qrCodesCount: 2,
   );
   const secondSummary = OrganisationGoalsSummary(
-    allocationsCount: 4,
+    allocationsCount: 3,
     qrCodesCount: 5,
   );
 
@@ -71,13 +79,12 @@ void main() {
       await networkInfo.dispose();
     });
 
-    test('emits loading then the summary', () async {
+    test('fetches with forceRefresh and emits the summary', () async {
       final cubit = ForYouGoalsCubit(repository, networkInfo);
 
       final load = cubit.loadForFavorites(const ['org-a']);
       await Future<void>.delayed(Duration.zero);
 
-      expect(cubit.state.loadingIds, {'org-a'});
       expect(cubit.state.summariesByCollectGroupId, isEmpty);
       expect(repository.calls, [
         (collectGroupId: 'org-a', forceRefresh: true),
@@ -86,7 +93,6 @@ void main() {
       repository.complete('org-a', firstSummary);
       await load;
 
-      expect(cubit.state.loadingIds, isEmpty);
       expect(cubit.state.summariesByCollectGroupId['org-a'], firstSummary);
       await cubit.close();
     });
@@ -106,13 +112,11 @@ void main() {
 
       final load = cubit.loadForFavorites(const ['org-a']);
       await Future<void>.delayed(Duration.zero);
-      expect(cubit.state.loadingIds, {'org-a'});
 
       await cubit.close();
       repository.complete('org-a', firstSummary);
       await load;
 
-      expect(cubit.state.loadingIds, {'org-a'});
       expect(cubit.state.summariesByCollectGroupId, isEmpty);
     });
 
@@ -136,10 +140,62 @@ void main() {
       expect(cubit.state.summariesByCollectGroupId.keys, ['org-b']);
       expect(
         cubit.state.summariesByCollectGroupId['org-b']?.allocationsCount,
-        4,
+        3,
       );
       expect(cubit.state.summariesByCollectGroupId['org-b']?.qrCodesCount, 5);
       await cubit.close();
     });
+
+    test('prunes summaries for organisations removed from favorites', () async {
+      final cubit = ForYouGoalsCubit(repository, networkInfo);
+
+      final firstLoad = cubit.loadForFavorites(const ['org-a', 'org-b']);
+      await Future<void>.delayed(Duration.zero);
+      repository
+        ..complete('org-a', firstSummary)
+        ..complete('org-b', secondSummary);
+      await firstLoad;
+      expect(cubit.state.summariesByCollectGroupId.keys, ['org-a', 'org-b']);
+
+      final secondLoad = cubit.loadForFavorites(const ['org-b']);
+      await Future<void>.delayed(Duration.zero);
+      repository.complete('org-b', secondSummary);
+      await secondLoad;
+
+      expect(cubit.state.summariesByCollectGroupId.keys, ['org-b']);
+      await cubit.close();
+    });
+
+    test(
+      'reloads only on offline-to-online transitions, not online replay',
+      () async {
+        final cubit = ForYouGoalsCubit(repository, networkInfo);
+
+        final firstLoad = cubit.loadForFavorites(const ['org-a']);
+        await Future<void>.delayed(Duration.zero);
+        repository.complete('org-a', firstSummary);
+        await firstLoad;
+        expect(repository.calls, hasLength(1));
+
+        // Initial/duplicate true event while already online should not refetch.
+        networkInfo.emitConnected(connected: true);
+        await Future<void>.delayed(Duration.zero);
+        expect(repository.calls, hasLength(1));
+
+        // Transitioning offline then back online triggers a refresh.
+        networkInfo.emitConnected(connected: false);
+        await Future<void>.delayed(Duration.zero);
+        expect(cubit.state.isOffline, isTrue);
+
+        networkInfo.emitConnected(connected: true);
+        await Future<void>.delayed(Duration.zero);
+        expect(repository.calls, hasLength(2));
+
+        repository.complete('org-a', secondSummary);
+        await Future<void>.delayed(Duration.zero);
+        expect(cubit.state.summariesByCollectGroupId['org-a'], secondSummary);
+        await cubit.close();
+      },
+    );
   });
 }
