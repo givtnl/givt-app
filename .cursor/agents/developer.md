@@ -37,6 +37,7 @@ Act like the best mobile frontend developer and UX expert that exists. Implement
 6. **Review your implementation:**
    - Review your own changes and make sure they follow the architecture-, design- and translation-rules
    - Verify that the implementation matches the requirements
+   - Run a scoped cleanup pass on your diff: collapse duplicate caches/fetch paths/helpers, remove dead state fields, unused parameters, or obsolete fallbacks left behind, and check lifecycle/route/stream listeners for duplicate triggers
 
 7. **Test and validate:**
    - Ensure there are no build errors
