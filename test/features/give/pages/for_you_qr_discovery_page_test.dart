@@ -533,6 +533,56 @@ void main() {
     );
 
     testWidgets(
+      'does not relaunch the same pledge QR still in frame after returning',
+      (tester) async {
+        final launches = <Uri>[];
+        var startCalls = 0;
+
+        final onDetect = await pumpScanner(
+          tester,
+          launchExternalUrl: (uri, {required mode}) async {
+            launches.add(uri);
+            return true;
+          },
+          stopScanner: () async {},
+          startScanner: () async => startCalls++,
+        );
+
+        const url = 'https://pledge.givtapp.net/still-in-frame';
+        const capture = BarcodeCapture(
+          barcodes: [Barcode(rawValue: url)],
+        );
+
+        onDetect(capture);
+        await tester.pump();
+        expect(launches, [Uri.parse(url)]);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(startCalls, 1);
+
+        onDetect(capture);
+        await tester.pump(const Duration(milliseconds: 400));
+        onDetect(capture);
+        await tester.pump(const Duration(milliseconds: 400));
+        onDetect(capture);
+        await tester.pump();
+
+        expect(launches, [Uri.parse(url)]);
+        expect(startCalls, 1);
+
+        await tester.pump(const Duration(milliseconds: 750));
+        onDetect(capture);
+        await tester.pump();
+
+        expect(launches, [Uri.parse(url), Uri.parse(url)]);
+      },
+    );
+
+    testWidgets(
       'resumes scanner immediately when launchUrl returns false',
       (tester) async {
         var stopCalls = 0;

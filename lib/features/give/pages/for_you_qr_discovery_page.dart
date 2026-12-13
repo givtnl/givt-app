@@ -104,6 +104,16 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
   bool _awaitingExternalBrowserReturn = false;
   bool _isLaunchingExternalUrl = false;
   bool _resumedDuringExternalLaunch = false;
+
+  /// Pledge link opened in the external browser. Ignored after the user
+  /// returns until it leaves the camera, so the same QR still in frame does
+  /// not launch again.
+  Uri? _suppressedPledgeUri;
+  Timer? _pledgeSuppressionTimer;
+
+  /// Longer than [MobileScannerController]'s 250ms detection timeout, so
+  /// repeated frames of a pledge QR that is still in view are one scan.
+  static const Duration _pledgeRescanGap = Duration(milliseconds: 750);
   double _zoomScale = QrScannerZoom.minScale;
   double _pinchStartZoom = QrScannerZoom.minScale;
   double? _openingZoom;
@@ -142,6 +152,7 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
 
   @override
   void dispose() {
+    _pledgeSuppressionTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_adoptOpeningZoom);
     _controller?.dispose();
@@ -404,9 +415,49 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
 
     if (!mounted) return;
 
+    if (launched) {
+      _rememberLaunchedPledge(pledgeUri);
+    } else {
+      _clearPledgeSuppression();
+    }
+
     if (!launched || _resumedDuringExternalLaunch) {
       await _resumeAfterExternalBrowser();
     }
+  }
+
+  void _rememberLaunchedPledge(Uri uri) {
+    _pledgeSuppressionTimer?.cancel();
+    _pledgeSuppressionTimer = null;
+    _suppressedPledgeUri = uri;
+  }
+
+  void _clearPledgeSuppression() {
+    _pledgeSuppressionTimer?.cancel();
+    _pledgeSuppressionTimer = null;
+    _suppressedPledgeUri = null;
+  }
+
+  /// Starts (or restarts) the window after which the suppressed pledge link
+  /// may be scanned again.
+  ///
+  /// The timer starts when the scanner resumes, and each later frame of the
+  /// same link pushes it out. It only elapses once detections of that link
+  /// stop, which is when the QR has left the camera.
+  void _schedulePledgeSuppressionClear() {
+    _pledgeSuppressionTimer?.cancel();
+    _pledgeSuppressionTimer = Timer(_pledgeRescanGap, () {
+      _pledgeSuppressionTimer = null;
+      _suppressedPledgeUri = null;
+    });
+  }
+
+  bool _shouldIgnorePledgeStillInFrame(Uri uri) {
+    if (_suppressedPledgeUri != uri) {
+      return false;
+    }
+    _schedulePledgeSuppressionClear();
+    return true;
   }
 
   Future<void> _resumeAfterExternalBrowser() async {
@@ -417,6 +468,9 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
     _resumedDuringExternalLaunch = false;
     if (!mounted) {
       return;
+    }
+    if (_suppressedPledgeUri != null) {
+      _schedulePledgeSuppressionClear();
     }
     setState(() => _isProcessing = false);
     await _restartScannerIfMounted();
@@ -434,8 +488,16 @@ class _ForYouQrDiscoveryPageState extends State<ForYouQrDiscoveryPage>
       barcodeCapture.barcodes,
     );
     if (pledgeUri != null) {
+      if (_shouldIgnorePledgeStillInFrame(pledgeUri)) {
+        return;
+      }
+      _clearPledgeSuppression();
       await _openPledgeUrl(pledgeUri);
       return;
+    }
+
+    if (_suppressedPledgeUri != null) {
+      _clearPledgeSuppression();
     }
 
     final encodedMediumId = ForYouQrDiscoveryPage.isGivtQRCode(
