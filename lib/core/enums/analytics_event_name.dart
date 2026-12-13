@@ -292,6 +292,10 @@ enum AnalyticsEventName {
   sliderAmountChanged('slider_amount_changed'),
   redirectCoinToNoAppFlow('redirect_coin_to_noapp_flow'),
   // Registration flow
+  registrationStepViewed('registration_step_viewed'),
+  registrationStepCompleted('registration_step_completed'),
+  registrationCompleted('registration_completed'),
+  registrationValidationError('registration_validation_error'),
   continueByEmailSignUpNewUserCliked(
     'continue_by_email_sign_up_new_user_clicked',
   ),

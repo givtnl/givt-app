@@ -5,14 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
-import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
-import 'package:givt_app/features/registration/widgets/password_requirements_checklist.dart';
 import 'package:givt_app/features/registration/widgets/accept_policy_row.dart';
+import 'package:givt_app/features/registration/widgets/password_requirements_checklist.dart';
+import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/dialogs/fun_faq_bottom_sheet.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
@@ -92,55 +93,64 @@ class _SignUpPageState extends State<SignUpPage> {
         }
       },
       builder: (context, state) {
-        return FunScaffold(
-          appBar: FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
-            title: locals.personalInfo,
-            actions: [
-              IconButton(
-                onPressed: () => const FunFAQBottomSheet().show(context),
-                icon: const Icon(
-                  Icons.info_rounded,
-                  size: 26,
-                ),
-              ),
-            ],
-          ),
-          floatingActionButton: FunButton(
-            onTap: _isEnabled ? _register : null,
-            isDisabled: !_isEnabled,
-            isLoading: isLoading,
-            text: locals.next,
-            analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
-          ),
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight,
+        final userCountry = context.read<AuthCubit>().state.user.country;
+        final resolvedCountry = userCountry.isNotEmpty
+            ? userCountry
+            : _selectedCountry.countryCode;
+
+        return RegistrationStepViewTracker(
+          step: RegistrationStep.signup,
+          country: resolvedCountry,
+          child: FunScaffold(
+            appBar: FunTopAppBar(
+              variant: FunTopAppBarVariant.white,
+              title: locals.personalInfo,
+              actions: [
+                IconButton(
+                  onPressed: () => const FunFAQBottomSheet().show(context),
+                  icon: const Icon(
+                    Icons.info_rounded,
+                    size: 26,
                   ),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      children: [
-                        _buildSignUpForm(locals),
-                        const Spacer(),
-                        const SizedBox(height: 16),
-                        AcceptPolicyRow(
-                          onTap: (value) {
-                            setState(() {
-                              _acceptPolicy = value!;
-                            });
-                          },
-                          checkBoxValue: _acceptPolicy,
-                        ),
-                        const SizedBox(height: 80),
-                      ],
+                ),
+              ],
+            ),
+            floatingActionButton: FunButton(
+              onTap: _isEnabled ? _register : null,
+              isDisabled: !_isEnabled,
+              isLoading: isLoading,
+              text: locals.next,
+              analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+            ),
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        children: [
+                          _buildSignUpForm(locals),
+                          const Spacer(),
+                          const SizedBox(height: 16),
+                          AcceptPolicyRow(
+                            onTap: (value) {
+                              setState(() {
+                                _acceptPolicy = value!;
+                              });
+                            },
+                            checkBoxValue: _acceptPolicy,
+                          ),
+                          const SizedBox(height: 80),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         );
       },
@@ -161,7 +171,8 @@ class _SignUpPageState extends State<SignUpPage> {
     }
     unawaited(
       AnalyticsHelper.logEvent(
-        eventName: AnalyticsEventName.registrationFilledInPersonalInfoSheetFilled,
+        eventName:
+            AnalyticsEventName.registrationFilledInPersonalInfoSheetFilled,
         eventProperties: {
           'id': context.read<AuthCubit>().state.user.guid,
           'profile_country': _selectedCountry.countryCode,

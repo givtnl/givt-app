@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/injection/injection.dart';
@@ -8,11 +10,13 @@ import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/donation_overview/models/donation_group.dart';
 import 'package:givt_app/features/donation_overview/models/donation_item.dart';
 import 'package:givt_app/features/donation_overview/widgets/donation_list_item.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
+import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/features/review_donations/cubit/review_donations_cubit.dart';
 import 'package:givt_app/features/review_donations/models/review_donations_uimodel.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
 import 'package:givt_app/shared/widgets/base/base_state_consumer.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
@@ -49,11 +53,15 @@ class _ReviewDonationsPageState extends State<ReviewDonationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BaseStateConsumer(
-      cubit: _cubit,
-      onData: _buildScaffold,
-      onLoading: (context) => _buildLoadingScaffold(),
-      onError: _buildErrorScaffold,
+    return RegistrationStepViewTracker(
+      step: RegistrationStep.reviewDonations,
+      country: country,
+      child: BaseStateConsumer(
+        cubit: _cubit,
+        onData: _buildScaffold,
+        onLoading: (context) => _buildLoadingScaffold(),
+        onError: _buildErrorScaffold,
+      ),
     );
   }
 
@@ -155,6 +163,12 @@ class _ReviewDonationsPageState extends State<ReviewDonationsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: FunButton(
               onTap: () {
+                unawaited(
+                  RegistrationAnalytics.logStepCompleted(
+                    step: RegistrationStep.reviewDonations,
+                    country: user.country,
+                  ),
+                );
                 context.pushNamed(
                   Pages.donationsProcessedSuccess.name,
                   queryParameters: {

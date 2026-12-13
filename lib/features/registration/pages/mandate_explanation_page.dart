@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
+import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:go_router/go_router.dart';
 
@@ -40,13 +45,24 @@ class _SepaMandateIntroPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
+    final country = context.read<AuthCubit>().state.user.country;
     return _MandateSetupIntroScaffold(
+      step: RegistrationStep.sepaMandateExplanation,
+      country: country,
       title: locals.mandateIntroTitleSepa,
       body: locals.mandateIntroBodySepa,
-      onContinue: () => context.goNamed(
-        Pages.signSepaMandate.name,
-        extra: context.read<RegistrationBloc>(),
-      ),
+      onContinue: () {
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.sepaMandateExplanation,
+            country: country,
+          ),
+        );
+        context.goNamed(
+          Pages.signSepaMandate.name,
+          extra: context.read<RegistrationBloc>(),
+        );
+      },
     );
   }
 }
@@ -58,76 +74,95 @@ class BacsExplanationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
+    final country = context.read<AuthCubit>().state.user.country;
     return _MandateSetupIntroScaffold(
+      step: RegistrationStep.bacsMandateExplanation,
+      country: country,
       title: locals.mandateIntroTitleUk,
       body: locals.mandateIntroBodyUk,
-      onContinue: () => context.goNamed(
-        Pages.signBacsMandate.name,
-        extra: context.read<RegistrationBloc>(),
-      ),
+      onContinue: () {
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.bacsMandateExplanation,
+            country: country,
+          ),
+        );
+        context.goNamed(
+          Pages.signBacsMandate.name,
+          extra: context.read<RegistrationBloc>(),
+        );
+      },
     );
   }
 }
 
 class _MandateSetupIntroScaffold extends StatelessWidget {
   const _MandateSetupIntroScaffold({
+    required this.step,
+    required this.country,
     required this.title,
     required this.body,
     required this.onContinue,
   });
 
+  final RegistrationStep step;
+  final String country;
   final String title;
   final String body;
   final VoidCallback onContinue;
 
   @override
   Widget build(BuildContext context) {
-    return FunScaffold(
-      appBar: const FunTopAppBar(
-        variant: FunTopAppBarVariant.white,
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        FunIconGivy.phone(),
-                        const SizedBox(height: 24),
-                        TitleMediumText(
-                          title,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: BodyMediumText(
-                            body,
+    return RegistrationStepViewTracker(
+      step: step,
+      country: country,
+      child: FunScaffold(
+        appBar: const FunTopAppBar(
+          variant: FunTopAppBarVariant.white,
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          FunIconGivy.phone(),
+                          const SizedBox(height: 24),
+                          TitleMediumText(
+                            title,
                             textAlign: TextAlign.center,
-                            color: FunTheme.of(context).primary20,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: BodyMediumText(
+                              body,
+                              textAlign: TextAlign.center,
+                              color: FunTheme.of(context).primary20,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-          FunButton(
-            onTap: onContinue,
-            text: context.l10n.buttonContinue,
-            analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
-          ),
-        ],
+            FunButton(
+              onTap: onContinue,
+              text: context.l10n.buttonContinue,
+              analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,24 +1,52 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/permit_biometric/cubit/permit_biometric_cubit.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
+import 'package:givt_app/features/registration/widgets/registration_step_view_tracker.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/widgets/buttons/custom_green_elevated_button.dart';
 import 'package:givt_app/shared/widgets/buttons/custom_secondary_border_button.dart';
 import 'package:givt_app/utils/utils.dart';
 import 'package:go_router/go_router.dart';
 
-class PermitBiometricPage extends StatelessWidget {
+class PermitBiometricPage extends StatefulWidget {
   const PermitBiometricPage({
     super.key,
   });
 
   @override
+  State<PermitBiometricPage> createState() => _PermitBiometricPageState();
+}
+
+class _PermitBiometricPageState extends State<PermitBiometricPage> {
+  bool _wasProposedInRegistration = false;
+  bool _hasLoggedCompleted = false;
+
+  @override
   Widget build(BuildContext context) {
+    final country = context.read<AuthCubit>().state.user.country;
+
     return BlocConsumer<PermitBiometricCubit, PermitBiometricState>(
       listener: (context, state) async {
+        if (state.permitBiometricRequest.isRegistration &&
+            _wasProposedInRegistration &&
+            !_hasLoggedCompleted &&
+            (state.status == PermitBiometricStatus.enabled ||
+                state.status == PermitBiometricStatus.denied)) {
+          _hasLoggedCompleted = true;
+          unawaited(
+            RegistrationAnalytics.logStepCompleted(
+              step: RegistrationStep.permitBiometric,
+              country: country,
+            ),
+          );
+        }
+
         if (state.isCheckCompleted) {
           context.read<AuthCubit>().completeBiometricsCheck();
 
@@ -30,11 +58,19 @@ class PermitBiometricPage extends StatelessWidget {
         }
       },
       builder: (BuildContext context, PermitBiometricState state) {
-        return Theme(
-          data: AppTheme.lightTheme,
-          child: Scaffold(
-            resizeToAvoidBottomInset: false,
-            body: _buildContent(context, state),
+        return RegistrationStepViewTracker(
+          step: RegistrationStep.permitBiometric,
+          country: country,
+          enabled:
+              state.permitBiometricRequest.isRegistration &&
+              state.status == PermitBiometricStatus.propose,
+          onFirstViewed: () => _wasProposedInRegistration = true,
+          child: Theme(
+            data: AppTheme.lightTheme,
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              body: _buildContent(context, state),
+            ),
           ),
         );
       },
@@ -109,8 +145,10 @@ class PermitBiometricPage extends StatelessWidget {
                       onPressed: () {
                         AnalyticsHelper.logEvent(
                           eventName: state.permitBiometricRequest.isRegistration
-                              ? AnalyticsEventName.activateBiometricWhenRegistered
-                              : AnalyticsEventName.activateBiometricWhenLoggedIn,
+                              ? AnalyticsEventName
+                                    .activateBiometricWhenRegistered
+                              : AnalyticsEventName
+                                    .activateBiometricWhenLoggedIn,
                           eventProperties: {
                             'biometric_type': state.biometricType.name,
                           },
