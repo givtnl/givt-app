@@ -1,5 +1,6 @@
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:givt_app/core/enums/country.dart';
+import 'package:givt_app/core/failures/failures.dart';
 import 'package:givt_app/features/family/features/auth/data/family_auth_repository.dart';
 import 'package:givt_app/features/family/features/registration/cubit/us_signup_custom.dart';
 import 'package:givt_app/features/impact_groups_legacy_logic/repo/impact_groups_repository.dart';
@@ -53,8 +54,9 @@ class UsSignupCubit extends CommonCubit<UserExt, UsSignupCustom> {
         country: country,
         appLanguage: appLanguage,
         timeZoneId: (await FlutterTimezone.getLocalTimezone()).identifier,
-        amountLimit:
-            country.toUpperCase() == Country.us.countryCode ? 4999 : 499,
+        amountLimit: country.toUpperCase() == Country.us.countryCode
+            ? 4999
+            : 499,
         address: Util.defaultAddress,
         city: Util.defaultCity,
         postalCode: Util.defaultPostCode,
@@ -90,7 +92,26 @@ class UsSignupCubit extends CommonCubit<UserExt, UsSignupCustom> {
 
       emitCustom(const UsSignupRedirectToAddMembers());
     } catch (e) {
-      emitSnackbarMessage(e.toString(), isError: true);
+      emitSnackbarMessage(usSignupFailureMessage(e), isError: true);
     }
   }
+}
+
+/// Snackbar text for a failed US family signup.
+///
+/// Registration throws [GivtServerFailure]. Its [Object.toString] is an
+/// internal dump, so the snackbar shows the server message or raw body.
+String usSignupFailureMessage(Object error) {
+  if (error is! GivtServerFailure) {
+    return error.toString();
+  }
+  final message = error.userFacingMessage;
+  if (message != null) {
+    return message;
+  }
+  final body = error.body;
+  if (body != null && body.isNotEmpty) {
+    return body.toString();
+  }
+  return 'Request failed';
 }
