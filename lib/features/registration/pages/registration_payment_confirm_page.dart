@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -8,12 +10,13 @@ import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/features/creditcard_setup/pages/credit_card_details.dart';
 import 'package:givt_app/features/family/shared/widgets/buttons/givt_back_button_flat.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
 import 'package:givt_app/features/registration/widgets/sign_mandate_detail_row.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
-import 'package:givt_app/utils/analytics_helper.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
+import 'package:givt_app/utils/analytics_helper.dart';
 import 'package:go_router/go_router.dart';
 
 /// US registration: confirm saved details before opening Stripe.
@@ -31,6 +34,17 @@ class _RegistrationPaymentConfirmPageState
     extends State<RegistrationPaymentConfirmPage> {
   bool _stripeFlowInProgress = false;
   bool _navigatedToAccountSetup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.registrationPaymentConfirm,
+        country: context.read<AuthCubit>().state.user.country,
+      ),
+    );
+  }
 
   void _releaseStripeFlow() {
     if (!_stripeFlowInProgress) return;
@@ -52,6 +66,7 @@ class _RegistrationPaymentConfirmPageState
       context,
       onSuccess: () {},
       onFlowEnded: _releaseStripeFlow,
+      trackRegistrationAnalytics: true,
     );
   }
 
@@ -72,6 +87,12 @@ class _RegistrationPaymentConfirmPageState
           if (state.status == RegistrationStatus.finalizingAccount &&
               !_navigatedToAccountSetup) {
             _navigatedToAccountSetup = true;
+            unawaited(
+              RegistrationAnalytics.logStepCompleted(
+                step: RegistrationStep.registrationPaymentConfirm,
+                country: user.country,
+              ),
+            );
             context.pushReplacementNamed(
               Pages.registrationAccountSetup.name,
               extra: context.read<RegistrationBloc>(),

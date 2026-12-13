@@ -53,4 +53,25 @@ void main() {
       expect(event.parameters['organization'], 'Red Cross');
     });
   });
+
+  group('registration flow tracking events', () {
+    test('pins exact PostHog event names for registration funnel', () {
+      expect(
+        AnalyticsEventName.registrationStepViewed.value,
+        'registration_step_viewed',
+      );
+      expect(
+        AnalyticsEventName.registrationStepCompleted.value,
+        'registration_step_completed',
+      );
+      expect(
+        AnalyticsEventName.registrationCompleted.value,
+        'registration_completed',
+      );
+      expect(
+        AnalyticsEventName.registrationValidationError.value,
+        'registration_validation_error',
+      );
+    });
+  });
 }

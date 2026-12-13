@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/auth/repositories/auth_repository.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/shared/bloc/base_state.dart';
 import 'package:givt_app/shared/bloc/common_cubit.dart';
 import 'package:givt_app/shared/models/user_ext.dart';
@@ -22,6 +25,11 @@ class GiftAidRegistrationCubit
   final AuthCubit _authCubit;
   final AuthRepository _authRepository;
   GiftAidRegistrationUIModel? _model;
+
+  String? get _country {
+    final userCountry = _authCubit.state.user.country;
+    return userCountry.isNotEmpty ? userCountry : _model?.user.country;
+  }
 
   Future<void> _init() async {
     final user = _authCubit.state.user;
@@ -62,6 +70,20 @@ class GiftAidRegistrationCubit
         );
         await _authCubit.refreshUser();
 
+        final country = _country;
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.giftAid,
+            country: country,
+          ),
+        );
+        unawaited(
+          RegistrationAnalytics.logRegistrationCompleted(
+            country: country,
+            giftAidAuthorised: true,
+          ),
+        );
+
         emitCustom(const GiftAidRegistrationCustom.activated());
       },
       inCatch: (e, s) async {
@@ -71,7 +93,19 @@ class GiftAidRegistrationCubit
   }
 
   Future<void> skipForNow() async {
+    final country = _country;
+    unawaited(
+      RegistrationAnalytics.logStepCompleted(
+        step: RegistrationStep.giftAid,
+        country: country,
+      ),
+    );
+    unawaited(
+      RegistrationAnalytics.logRegistrationCompleted(
+        country: country,
+        giftAidAuthorised: false,
+      ),
+    );
     emitCustom(const GiftAidRegistrationCustom.skipped());
   }
 }
-

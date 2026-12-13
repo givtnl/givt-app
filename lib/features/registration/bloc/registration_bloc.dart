@@ -11,6 +11,7 @@ import 'package:givt_app/core/logging/logging.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/auth/repositories/auth_repository.dart';
 import 'package:givt_app/features/give/utils/mandate_popup_dismissal_tracker.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/shared/models/temp_user.dart';
 import 'package:givt_app/shared/widgets/sort_code_text_formatter.dart';
 import 'package:givt_app/utils/utils.dart';
@@ -19,8 +20,20 @@ part 'registration_event.dart';
 part 'registration_state.dart';
 
 class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
-  RegistrationBloc({required this.authRepositoy, required this.authCubit})
-    : super(const RegistrationState()) {
+  RegistrationBloc({
+    required this.authRepositoy,
+    required this.authCubit,
+    Future<String> Function()? getLocalTimezone,
+    Duration Function(int trial)? stripePollDelay,
+    int maxStripePollTrials = 257,
+  }) : _getLocalTimezone =
+           getLocalTimezone ??
+           (() async => (await FlutterTimezone.getLocalTimezone()).identifier),
+       _stripePollDelay =
+           stripePollDelay ??
+           ((trial) => Duration(seconds: trial > 16 ? 60 : 5)),
+       _maxStripePollTrials = maxStripePollTrials,
+       super(const RegistrationState()) {
     on<RegistrationPasswordSubmitted>(_onRegistrationPasswordSubmitted);
 
     on<RegistrationPersonalInfoSubmitted>(_onRegistrationPersonalInfoSubmitted);
@@ -40,12 +53,21 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
 
   final AuthRepository authRepositoy;
   final AuthCubit authCubit;
+  final Future<String> Function() _getLocalTimezone;
+  final Duration Function(int trial) _stripePollDelay;
+  final int _maxStripePollTrials;
 
   FutureOr<void> _onRegistrationPasswordSubmitted(
     RegistrationPasswordSubmitted event,
     Emitter<RegistrationState> emit,
   ) {
     emit(state.copyWith(status: RegistrationStatus.loading));
+    unawaited(
+      RegistrationAnalytics.logStepCompleted(
+        step: RegistrationStep.signup,
+        country: authCubit.state.user.country,
+      ),
+    );
     emit(
       state.copyWith(
         status: RegistrationStatus.personalInfo,
@@ -74,7 +96,7 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
         email: state.email,
         country: event.country,
         appLanguage: event.appLanguage,
-        timeZoneId: (await FlutterTimezone.getLocalTimezone()).identifier,
+        timeZoneId: await _getLocalTimezone(),
         amountLimit: event.country.toUpperCase() == Country.us.countryCode
             ? 4999
             : 499,
@@ -97,6 +119,12 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       );
 
       await authCubit.refreshUser();
+      unawaited(
+        RegistrationAnalytics.logStepCompleted(
+          step: RegistrationStep.personalInfo,
+          country: event.country,
+        ),
+      );
       if (isUs) {
         emit(
           state.copyWith(
@@ -124,6 +152,21 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
         e.toString(),
         methodName: stackTrace.toString(),
       );
+      unawaited(
+        RegistrationAnalytics.logValidationError(
+          step: RegistrationStep.personalInfo,
+          field: RegistrationAnalytics.inferServerErrorField(
+            e,
+            fallback: RegistrationValidationField.personalInfo,
+          ),
+          reason: RegistrationAnalytics.formatServerErrorReason(
+            e,
+            category: 'failure',
+          ),
+          source: RegistrationValidationSource.server,
+          country: event.country,
+        ),
+      );
       emit(
         state.copyWith(status: RegistrationStatus.failure),
       );
@@ -138,6 +181,10 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
 
     final userBeforeSign = authCubit.state.user;
     final isUk = Country.unitedKingdomCodes().contains(userBeforeSign.country);
+    final step = isUk
+        ? RegistrationStep.signBacsMandate
+        : RegistrationStep.signSepaMandate;
+    final country = userBeforeSign.country;
 
     try {
       if (isUk) {
@@ -167,6 +214,13 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       );
       await mandatePopupDismissalTracker.reset();
 
+      unawaited(
+        RegistrationAnalytics.logStepCompleted(
+          step: step,
+          country: country,
+        ),
+      );
+
       if (user.sortCode.isNotEmpty && user.accountNumber.isNotEmpty) {
         emit(
           state.copyWith(
@@ -190,6 +244,12 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       );
       if (e.isMandateAlreadySigned) {
         await authCubit.refreshUser();
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: step,
+            country: country,
+          ),
+        );
         emit(
           state.copyWith(
             status: RegistrationStatus.bacsDirectDebitMandateSigned,
@@ -198,6 +258,21 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
         return;
       }
       if (statusCode == 409) {
+        unawaited(
+          RegistrationAnalytics.logValidationError(
+            step: step,
+            field: RegistrationAnalytics.inferServerErrorField(
+              e,
+              fallback: RegistrationValidationField.mandate,
+            ),
+            reason: RegistrationAnalytics.formatServerErrorReason(
+              e,
+              category: 'conflict',
+            ),
+            source: RegistrationValidationSource.server,
+            country: country,
+          ),
+        );
         emit(
           state.copyWith(
             status: RegistrationStatus.conflict,
@@ -207,6 +282,21 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
         return;
       }
       if (statusCode == 400 || statusCode == 422) {
+        unawaited(
+          RegistrationAnalytics.logValidationError(
+            step: step,
+            field: RegistrationAnalytics.inferServerErrorField(
+              e,
+              fallback: RegistrationValidationField.mandate,
+            ),
+            reason: RegistrationAnalytics.formatServerErrorReason(
+              e,
+              category: isUk ? 'bacs_details_wrong' : 'bad_request',
+            ),
+            source: RegistrationValidationSource.server,
+            country: country,
+          ),
+        );
         emit(
           state.copyWith(
             status: isUk
@@ -217,6 +307,21 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
         );
         return;
       }
+      unawaited(
+        RegistrationAnalytics.logValidationError(
+          step: step,
+          field: RegistrationAnalytics.inferServerErrorField(
+            e,
+            fallback: RegistrationValidationField.mandate,
+          ),
+          reason: RegistrationAnalytics.formatServerErrorReason(
+            e,
+            category: 'failure',
+          ),
+          source: RegistrationValidationSource.server,
+          country: country,
+        ),
+      );
       emit(
         state.copyWith(
           status: RegistrationStatus.failure,
@@ -228,6 +333,18 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
       LoggingInfo.instance.error(
         e.toString(),
         methodName: stackTrace.toString(),
+      );
+      unawaited(
+        RegistrationAnalytics.logValidationError(
+          step: step,
+          field: RegistrationValidationField.mandate,
+          reason: RegistrationAnalytics.formatServerErrorReason(
+            e,
+            category: 'failure',
+          ),
+          source: RegistrationValidationSource.server,
+          country: country,
+        ),
       );
       emit(
         state.copyWith(status: RegistrationStatus.failure),
@@ -270,27 +387,34 @@ class RegistrationBloc extends Bloc<RegistrationEvent, RegistrationState> {
     var user = authCubit.state.user;
 
     var trials = 1;
-    var delayTime = 5;
 
-    while (user.tempUser && trials < 257) {
+    while (user.tempUser && trials < _maxStripePollTrials) {
       //get current state of user in givt system
       ///and update it in the app
       await authCubit.refreshUser(emitAuthentication: event.emitAuthenticated);
       user = authCubit.state.user;
+      final delay = _stripePollDelay(trials);
       log(
-        'trial number $trials, delay time is $delayTime,\n   user is temporary: ${user.tempUser}',
+        'trial number $trials, delay time is ${delay.inSeconds}s,\n   '
+        'user is temporary: ${user.tempUser}',
       );
 
-      if (trials > 16) {
-        delayTime = 60;
-      }
       trials++;
-      await Future<void>.delayed(Duration(seconds: delayTime));
+      if (!user.tempUser || trials >= _maxStripePollTrials) {
+        break;
+      }
+      await Future<void>.delayed(delay);
     }
 
     if (user.tempUser == false) {
       await authCubit.refreshSession(
         emitAuthentication: event.emitAuthenticated,
+      );
+      unawaited(
+        RegistrationAnalytics.logStepCompleted(
+          step: RegistrationStep.registrationAccountSetup,
+          country: user.country,
+        ),
       );
       emit(state.copyWith(status: RegistrationStatus.success));
     } else {

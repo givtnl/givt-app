@@ -5,14 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
-import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
-import 'package:givt_app/features/registration/widgets/password_requirements_checklist.dart';
 import 'package:givt_app/features/registration/widgets/accept_policy_row.dart';
+import 'package:givt_app/features/registration/widgets/password_requirements_checklist.dart';
 import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/dialogs/fun_faq_bottom_sheet.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
@@ -41,6 +41,7 @@ class _SignUpPageState extends State<SignUpPage> {
   bool _acceptPolicy = false;
   bool isLoading = false;
   bool _obscureText = true;
+  bool _hasTrackedView = false;
   Country _selectedCountry = Country.sortedCountries().first;
 
   @override
@@ -52,6 +53,22 @@ class _SignUpPageState extends State<SignUpPage> {
     _lastNameController = TextEditingController();
     final user = context.read<AuthCubit>().state.user;
     _selectedCountry = Country.fromCode(user.country);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasTrackedView || ModalRoute.isCurrentOf(context) == false) return;
+    _hasTrackedView = true;
+    final userCountry = context.read<AuthCubit>().state.user.country;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.signup,
+        country: userCountry.isNotEmpty
+            ? userCountry
+            : _selectedCountry.countryCode,
+      ),
+    );
   }
 
   @override
@@ -94,7 +111,7 @@ class _SignUpPageState extends State<SignUpPage> {
       builder: (context, state) {
         return FunScaffold(
           appBar: FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
+            variant: FunTopAppBarVariant.white,
             title: locals.personalInfo,
             actions: [
               IconButton(
@@ -161,7 +178,8 @@ class _SignUpPageState extends State<SignUpPage> {
     }
     unawaited(
       AnalyticsHelper.logEvent(
-        eventName: AnalyticsEventName.registrationFilledInPersonalInfoSheetFilled,
+        eventName:
+            AnalyticsEventName.registrationFilledInPersonalInfoSheetFilled,
         eventProperties: {
           'id': context.read<AuthCubit>().state.user.guid,
           'profile_country': _selectedCountry.countryCode,

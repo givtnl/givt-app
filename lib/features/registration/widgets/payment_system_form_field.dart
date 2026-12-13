@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/registration/utils/personal_info_validator.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/widgets/sort_code_text_formatter.dart';
-import 'package:givt_app/utils/util.dart';
-import 'package:iban/iban.dart';
 
 typedef OnPaymentChanged = void Function(int selected);
 typedef OnFieldChanged = void Function(String value);
@@ -52,13 +51,12 @@ class _PaymentSystemTabState extends State<PaymentSystemTab> {
             keyboardType: TextInputType.text,
             onChanged: (value) => widget.onFieldChanged(value),
             validator: (value) {
-              if (value == null || value.isEmpty) {
-                return locals.fieldRequired;
-              }
-              if (!isValid(value)) {
-                return locals.enterValidIban;
-              }
-              return null;
+              return switch (validateIban(value)) {
+                PersonalInfoValidationError.required => locals.fieldRequired,
+                PersonalInfoValidationError.invalidIban =>
+                  locals.enterValidIban,
+                _ => null,
+              };
             },
           ),
         ),
@@ -73,13 +71,13 @@ class _PaymentSystemTabState extends State<PaymentSystemTab> {
                 onChanged: (value) => widget.onFieldChanged(value),
                 inputFormatters: [SortCodeTextFormatter()],
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return locals.fieldRequired;
-                  }
-                  if (!Util.ukSortCodeRegEx.hasMatch(value)) {
-                    return locals.sortCodeMustBe6Digits;
-                  }
-                  return null;
+                  return switch (validateSortCode(value)) {
+                    PersonalInfoValidationError.required =>
+                      locals.fieldRequired,
+                    PersonalInfoValidationError.invalidSortCodeFormat =>
+                      locals.sortCodeMustBe6Digits,
+                    _ => null,
+                  };
                 },
               ),
               const SizedBox(height: 16),
@@ -89,13 +87,13 @@ class _PaymentSystemTabState extends State<PaymentSystemTab> {
                 focusNode: widget.bankAccountFocus,
                 onChanged: (value) => widget.onFieldChanged(value),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return locals.fieldRequired;
-                  }
-                  if (value.length != 8) {
-                    return locals.accountNumberMustBe8Digits;
-                  }
-                  return null;
+                  return switch (validateAccountNumber(value)) {
+                    PersonalInfoValidationError.required =>
+                      locals.fieldRequired,
+                    PersonalInfoValidationError.invalidAccountNumberLength =>
+                      locals.accountNumberMustBe8Digits,
+                    _ => null,
+                  };
                 },
               ),
             ],
