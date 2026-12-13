@@ -30,6 +30,10 @@ baseline behavior in this repository:
 - **Tooling after codegen-sensitive changes**: If l10n/json/codegen inputs are
   changed, run the corresponding generation step (for example `flutter gen-l10n`
   or `dart run build_runner build --delete-conflicting-outputs`).
+- **Cleanup pass before committing**: Re-read your diff after the change works
+  to collapse duplicate caches/helpers/fetch paths, drop dead state or unused
+  parameters left behind, and check lifecycle/route/stream listeners for
+  duplicate triggers (keep it scoped to the touched feature).
 
 Project-specific rules in `.cursor/rules/` still take precedence where they are
 stricter (FUN design system, analytics requirements, versioning policy, etc.).

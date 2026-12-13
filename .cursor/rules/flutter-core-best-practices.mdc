@@ -39,3 +39,10 @@ Project-specific rules remain authoritative when stricter.
 - After changing l10n/codegen inputs, run required generators:
   `flutter gen-l10n` and/or
   `dart run build_runner build --delete-conflicting-outputs`.
+
+## Cleanup pass before finishing
+- Re-read your diff and touched files after the fix works.
+- Collapse duplicate caches, fetch paths, and helpers into one source of truth.
+- Remove dead state fields, unused parameters, and obsolete fallbacks left behind by your change.
+- Check lifecycle, route, and stream/bloc listeners for duplicate triggers (e.g. `inactive -> resumed`, initial stream replays, background bloc updates).
+- Keep cleanups scoped to the files and feature you touched; avoid unrelated refactors.

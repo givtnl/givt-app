@@ -16,21 +16,14 @@ class ForYouGoalsCubit extends Cubit<ForYouGoalsState> {
     _internetSubscription = _networkInfo.hasInternetConnectionStream().listen(
       (isConnected) {
         if (!isConnected) {
-          _emitIfOpen(
-            state.copyWith(
-              isOffline: true,
-              loadingIds: const {},
-            ),
-          );
+          _invalidateInFlightLoads();
+          _emitIfOpen(state.copyWith(isOffline: true));
           return;
         }
 
-        _emitIfOpen(
-          state.copyWith(
-            isOffline: false,
-          ),
-        );
-        if (_lastFavoriteIds.isNotEmpty) {
+        final wasOffline = state.isOffline;
+        _emitIfOpen(state.copyWith(isOffline: false));
+        if (wasOffline && _lastFavoriteIds.isNotEmpty) {
           unawaited(loadForFavorites(_lastFavoriteIds));
         }
       },
@@ -46,59 +39,47 @@ class ForYouGoalsCubit extends Cubit<ForYouGoalsState> {
 
   Future<void> loadForFavorites(List<String> favoriteIds) async {
     final generation = ++_loadGeneration;
-    final deduplicatedFavoriteIds = favoriteIds.toSet().toList(
-      growable: false,
-    );
+    final favoriteSet = favoriteIds.toSet();
+    final deduplicatedFavoriteIds = favoriteSet.toList(growable: false);
     _lastFavoriteIds = deduplicatedFavoriteIds;
 
     if (deduplicatedFavoriteIds.isEmpty) {
       _emitIfCurrent(
         generation,
-        state.copyWith(
-          summariesByCollectGroupId: const {},
-          loadingIds: const {},
-          failedIds: const {},
-        ),
+        state.copyWith(summariesByCollectGroupId: const {}),
       );
       return;
     }
+
+    final prunedSummaries = Map<String, OrganisationGoalsSummary>.from(
+      state.summariesByCollectGroupId,
+    )..removeWhere((id, _) => !favoriteSet.contains(id));
 
     if (!_networkInfo.isConnected) {
       _emitIfCurrent(
         generation,
         state.copyWith(
+          summariesByCollectGroupId: prunedSummaries,
           isOffline: true,
-          loadingIds: const {},
         ),
       );
       return;
     }
 
-    _emitIfCurrent(
-      generation,
-      state.copyWith(
-        isOffline: false,
-        loadingIds: deduplicatedFavoriteIds.toSet(),
-        failedIds: Set<String>.from(state.failedIds)
-          ..removeWhere(deduplicatedFavoriteIds.contains),
-      ),
-    );
-
     final nextSummaries = Map<String, OrganisationGoalsSummary>.from(
-      state.summariesByCollectGroupId,
+      prunedSummaries,
     );
-    final failedIds = Set<String>.from(state.failedIds);
 
     await Future.wait(
       deduplicatedFavoriteIds.map((collectGroupId) async {
         try {
           final summary = await _organisationGoalsRepository.fetchGoalsSummary(
             collectGroupId,
+            forceRefresh: true,
           );
           nextSummaries[collectGroupId] = summary;
-          failedIds.remove(collectGroupId);
         } on Exception {
-          failedIds.add(collectGroupId);
+          // Keep the last loaded summary for this favourite on failure.
         }
       }),
     );
@@ -107,8 +88,7 @@ class ForYouGoalsCubit extends Cubit<ForYouGoalsState> {
       generation,
       state.copyWith(
         summariesByCollectGroupId: nextSummaries,
-        loadingIds: const {},
-        failedIds: failedIds,
+        isOffline: false,
       ),
     );
   }
