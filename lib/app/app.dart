@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:givt_app/app/injection/injection.dart';
 import 'package:givt_app/app/routes/app_router.dart';
+import 'package:givt_app/core/network/request_helper.dart';
 import 'package:givt_app/core/notification/notification.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/impact_groups_legacy_logic/cubit/impact_groups_cubit.dart';
@@ -82,10 +83,17 @@ class _AppState extends State<App> {
   Widget build(BuildContext context) => MultiBlocProvider(
         providers: [
           BlocProvider(
-            create: (_) => AuthCubit(
-              getIt(),
-              networkInfo: getIt(),
-            )..checkAuth(isAppStartupCheck: true),
+            create: (_) {
+              final authCubit = AuthCubit(
+                getIt(),
+                networkInfo: getIt(),
+              );
+              if (!getIt.isRegistered<RequestHelper>() ||
+                  getIt<RequestHelper>().hasInitializedCertificates) {
+                unawaited(authCubit.checkAuth(isAppStartupCheck: true));
+              }
+              return authCubit;
+            },
             lazy: false,
           ),
           BlocProvider(

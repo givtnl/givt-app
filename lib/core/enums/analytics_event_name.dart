@@ -725,7 +725,8 @@ enum AnalyticsEventName {
   ),
   flowGenericErrorGoHomeClicked('flow_generic_error_go_home_clicked'),
   homeFaqIconClicked('home_faq_icon_clicked'),
-  offlineSuccessGotItTapped('offline_success_got_it_tapped');
+  offlineSuccessGotItTapped('offline_success_got_it_tapped'),
+  splashNoConnectionRetryClicked('splash_no_connection_retry_clicked');
 
   const AnalyticsEventName(this.value);
 
