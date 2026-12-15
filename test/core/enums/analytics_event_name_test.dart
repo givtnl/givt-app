@@ -74,4 +74,16 @@ void main() {
       );
     });
   });
+
+  group('splash no connection retry event', () {
+    test('pins exact PostHog event name and creates event', () {
+      expect(
+        AnalyticsEventName.splashNoConnectionRetryClicked.value,
+        'splash_no_connection_retry_clicked',
+      );
+      final event = AnalyticsEventName.splashNoConnectionRetryClicked.toEvent();
+      expect(event.name, AnalyticsEventName.splashNoConnectionRetryClicked);
+      expect(event.parameters, isEmpty);
+    });
+  });
 }

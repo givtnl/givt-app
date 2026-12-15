@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/injection/injection.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
+import 'package:givt_app/core/network/request_helper.dart';
 import 'package:givt_app/features/account_details/bloc/personal_info_edit_bloc.dart';
 import 'package:givt_app/features/account_details/manage_gift_aid/cubit/manage_gift_aid_cubit.dart';
 import 'package:givt_app/features/account_details/manage_gift_aid/pages/gift_aid_activated_success_page.dart';
@@ -597,7 +598,7 @@ class AppRouter {
     ).query;
 
     /// Display the splash screen while checking the auth status
-    if (auth.status == AuthStatus.loading) {
+    if (!_hasInitializedCertificates || auth.status == AuthStatus.loading) {
       return '${Pages.loading.path}?$query';
     }
 
@@ -608,12 +609,20 @@ class AppRouter {
     return '${Pages.welcome.path}?$query';
   }
 
+  static bool get _hasInitializedCertificates =>
+      !getIt.isRegistered<RequestHelper>() ||
+      getIt<RequestHelper>().hasInitializedCertificates;
+
   /// Check if the user is authenticated and redirect to the correct page
   static Future<void> _checkAndRedirectAuth(
     AuthState state,
     BuildContext context,
     GoRouterState routerState,
   ) async {
+    if (!_hasInitializedCertificates) {
+      return;
+    }
+
     if (state.status == AuthStatus.biometricCheck) {
       await context.pushNamed(
         Pages.permitBiometric.name,

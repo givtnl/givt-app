@@ -185,6 +185,7 @@ void initCubits() {
       () => SplashCubit(
         getIt<AuthRepository>(),
         getIt<NetworkInfo>(),
+        getIt<RequestHelper>(),
       ),
     )
     ..registerFactory<EditAvatarCubit>(
