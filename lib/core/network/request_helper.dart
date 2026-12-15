@@ -228,13 +228,26 @@ class RequestHelper {
   }
 
   Future<void> _refreshCertificatesInBackground() async {
+    // The connectivity replay is delivered while foreground init still holds
+    // `_inFlightInit`. Wait for that attempt so an already-online device still
+    // refreshes cached pins. Returning here would consume the event, and
+    // `distinct()` would not emit `true` again until connectivity changes.
+    final inFlight = _inFlightInit;
+    if (inFlight != null) {
+      try {
+        await inFlight;
+      } on Object catch (e, s) {
+        LoggingInfo.instance.info(
+          'Certificate init failed before background refresh: $e\n$s',
+        );
+      }
+    }
     if (_inFlightInit != null ||
-        _certificateInitStatus == CertificateInitStatus.pinnedFresh) {
+        _certificateInitStatus != CertificateInitStatus.pinnedFromCache) {
       return;
     }
 
-    // Keep pinnedFromCache active and do not re-subscribe here so a replayed
-    // `true` from NetworkInfoImpl cannot trigger an infinite refresh loop.
+    // Keep the existing listener. Re-subscribing would replay `true` and loop.
     final future = _runCertificateInitialization(scheduleRefreshOnCache: false);
     _inFlightInit = future;
     try {

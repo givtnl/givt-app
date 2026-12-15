@@ -246,6 +246,48 @@ void main() {
     );
 
     test(
+      'refreshes saved pins while the device stays online',
+      () async {
+        var euAttempts = 0;
+        var usAttempts = 0;
+
+        await buildHelper(
+          replayInitialStatus: true,
+          initialPrefs: {
+            euApiUrl: 'saved-eu-pin',
+            usApiUrl: 'saved-us-pin',
+          },
+          handler: (request) async {
+            if (request.url.host == euCertHost) {
+              euAttempts++;
+              if (euAttempts <= 3) {
+                throw const SocketException('unreachable');
+              }
+              return http.Response('"fresh-eu"', 200);
+            }
+            usAttempts++;
+            if (usAttempts <= 3) {
+              throw const SocketException('unreachable');
+            }
+            return http.Response('"fresh-us"', 200);
+          },
+        );
+
+        await helper.init();
+        await _pumpMicrotasks();
+
+        expect(helper.certificateInitStatus, CertificateInitStatus.pinnedFresh);
+        expect(euAttempts, 4);
+        expect(usAttempts, 4);
+        expect(prefs.getString(euApiUrl), 'pin:$euApiUrl:fresh-eu');
+        expect(prefs.getString(usApiUrl), 'pin:$usApiUrl:fresh-us');
+        expect(helper.euAllowedFingerprints, ['pin:$euApiUrl:fresh-eu']);
+        expect(helper.usAllowedFingerprints, ['pin:$usApiUrl:fresh-us']);
+        expect(networkInfo.listenerCount, 0);
+      },
+    );
+
+    test(
       'does not loop infinitely when NetworkInfo replays connected=true while '
       'still unreachable',
       () async {
