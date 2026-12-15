@@ -14,12 +14,13 @@ import 'package:givt_app/features/auth/widgets/terms_and_conditions_dialog.dart'
 import 'package:givt_app/features/email_signup/cubit/email_signup_cubit.dart';
 import 'package:givt_app/features/email_signup/cubit/email_signup_custom.dart';
 import 'package:givt_app/features/email_signup/presentation/models/email_signup_uimodel.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/features/family/shared/widgets/loading/custom_progress_indicator.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
 import 'package:givt_app/features/internet_connection/internet_connection_cubit.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/bloc/base_state.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/dialogs/dialogs.dart';
 import 'package:givt_app/shared/dialogs/internet_connection_lost_dialog.dart';
 import 'package:givt_app/shared/widgets/base/base_state_consumer.dart';
@@ -53,7 +54,8 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
   StreamSubscription<dynamic>? _emailHydrationSub;
 
   final EmailSignupCubit _cubit = getIt<EmailSignupCubit>();
-  final InternetConnectionCubit _connectionCubit = getIt<InternetConnectionCubit>();
+  final InternetConnectionCubit _connectionCubit =
+      getIt<InternetConnectionCubit>();
 
   @override
   void didChangeDependencies() {
@@ -79,6 +81,15 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
     });
   }
 
+  void _logStepViewed(String? countryCode) {
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.emailSignup,
+        country: countryCode,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +98,7 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
     if (cur is DataState<EmailSignupUiModel, EmailSignupCustom>) {
       _emailHydrated = true;
       _emailController.text = cur.data.email;
+      _logStepViewed(cur.data.country?.countryCode);
     } else {
       _emailHydrationSub = _cubit.stream.listen((state) {
         if (!_emailHydrated &&
@@ -94,6 +106,7 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
           _emailHydrated = true;
           _emailHydrationSub?.cancel();
           _emailHydrationSub = null;
+          _logStepViewed(state.data.country?.countryCode);
           if (mounted) {
             setState(() {
               _emailController.text = state.data.email;
@@ -196,50 +209,52 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                               identifier: 'Email-Input',
                               textField: true,
                               child: InputFormField(
-                              controller: _emailController,
-                              hintText: locals.email,
-                              onChanged: _cubit.updateEmail,
-                              validator: (value) {
-                                if (!_cubit.validateEmail(value)) {
-                                  return context.l10n.invalidEmail;
-                                }
+                                controller: _emailController,
+                                hintText: locals.email,
+                                onChanged: _cubit.updateEmail,
+                                validator: (value) {
+                                  if (!_cubit.validateEmail(value)) {
+                                    return context.l10n.invalidEmail;
+                                  }
 
-                                return null;
-                              },
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [
-                                AutofillHints.username,
-                                AutofillHints.email,
-                              ],
-                            ),
+                                  return null;
+                                },
+                                keyboardType: TextInputType.emailAddress,
+                                autofillHints: const [
+                                  AutofillHints.username,
+                                  AutofillHints.email,
+                                ],
+                              ),
                             ),
                             const Spacer(),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
                               child: GestureDetector(
                                 onTap: state.country == null
                                     ? null
                                     : () => showModalBottomSheet<void>(
-                                          context: context,
-                                          useSafeArea: true,
-                                          scrollControlDisabledMaxHeightRatio:
-                                              1,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                          ),
-                                          builder: (BuildContext context) =>
-                                              TermsAndConditionsDialog(
-                                            content: locals.termsText,
-                                            overrideCountryIso:
-                                                state.country?.countryCode,
+                                        context: context,
+                                        useSafeArea: true,
+                                        scrollControlDisabledMaxHeightRatio: 1,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            20,
                                           ),
                                         ),
+                                        builder: (BuildContext context) =>
+                                            TermsAndConditionsDialog(
+                                              content: locals.termsText,
+                                              overrideCountryIso:
+                                                  state.country?.countryCode,
+                                            ),
+                                      ),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    FaIcon(FontAwesomeIcons.circleInfo,
+                                    FaIcon(
+                                      FontAwesomeIcons.circleInfo,
                                       size: 20,
                                       color: FamilyAppTheme.primary20,
                                     ),
@@ -267,7 +282,8 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                                       FocusScope.of(context).unfocus();
 
                                       final country =
-                                          state.country ?? _cubit.currentCountry;
+                                          state.country ??
+                                          _cubit.currentCountry;
                                       if (country == null) {
                                         SnackBarHelper.showMessage(
                                           context,
@@ -278,8 +294,9 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
 
                                       _cubit.updateApi();
                                       setLoading();
-                                      AppThemeSwitcher.of(context)
-                                          .switchTheme(isFamilyApp: false);
+                                      AppThemeSwitcher.of(
+                                        context,
+                                      ).switchTheme(isFamilyApp: false);
                                       try {
                                         await context
                                             .read<AuthCubit>()
@@ -287,8 +304,8 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                                               country: country,
                                               email: state.email,
                                               locale: Localizations.localeOf(
-                                                      context)
-                                                  .languageCode,
+                                                context,
+                                              ).languageCode,
                                             );
                                       } catch (e) {
                                         // Error surfaced via AuthCubit / dialogs.
@@ -298,12 +315,14 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                                     }
                                   : null,
                               text: locals.buttonContinue,
-                              analyticsEvent: AnalyticsEventName.emailSignupContinueClicked.toEvent(
-                                parameters: {
-                                  'email': state.email,
-                                  'country': state.country?.name,
-                                },
-                              ),
+                              analyticsEvent: AnalyticsEventName
+                                  .emailSignupContinueClicked
+                                  .toEvent(
+                                    parameters: {
+                                      'email': state.email,
+                                      'country': state.country?.name,
+                                    },
+                                  ),
                             ),
                             const SizedBox(height: 24),
                           ],
@@ -321,7 +340,9 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
   }
 
   Future<void> handleCustom(
-      BuildContext context, EmailSignupCustom custom) async {
+    BuildContext context,
+    EmailSignupCustom custom,
+  ) async {
     switch (custom) {
       case EmailSignupCheckingEmail():
         setLoading();

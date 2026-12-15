@@ -14,6 +14,7 @@ class MobileNumberFormField extends StatelessWidget {
     required this.hintText,
     required this.validator,
     this.formatter,
+    this.focusNode,
     this.autofillHints = const [AutofillHints.telephoneNumberLocal],
     super.key,
   });
@@ -25,6 +26,7 @@ class MobileNumberFormField extends StatelessWidget {
   final String selectedCountryPrefix;
   final String hintText;
   final List<TextInputFormatter>? formatter;
+  final FocusNode? focusNode;
   final List<String> autofillHints;
 
   @override
@@ -57,6 +59,7 @@ class MobileNumberFormField extends StatelessWidget {
             child: InputFormField(
               inputFormatters: formatter != null ? [...formatter!] : null,
               controller: phone,
+              focusNode: focusNode,
               validator: validator,
               onChanged: onPhoneChanged,
               keyboardType: TextInputType.phone,

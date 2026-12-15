@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:givt_app/core/enums/analytics_event_name.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/cubit/gift_aid_registration_cubit.dart';
 import 'package:givt_app/features/registration/pages/gift_aid_skipped_page.dart';
 import 'package:givt_app/features/registration/pages/gift_aid_success_page.dart';
 import 'package:givt_app/features/registration/widgets/about_gift_aid_bottom_sheet.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/widgets/base/base_state_consumer.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
@@ -31,6 +36,17 @@ class _GiftAidRegistrationPageState extends State<GiftAidRegistrationPage> {
   GiftAidRegistrationCubit get _cubit => widget.cubit;
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: RegistrationStep.giftAid,
+        country: context.read<AuthCubit>().state.user.country,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
 
@@ -43,7 +59,7 @@ class _GiftAidRegistrationPageState extends State<GiftAidRegistrationPage> {
         return FunScaffold(
           canPop: false,
           appBar: FunTopAppBar(
-          variant: FunTopAppBarVariant.white,
+            variant: FunTopAppBarVariant.white,
             title: locals.giftAidYourDonationsTitle,
           ),
           body: Column(

@@ -47,6 +47,7 @@ class FunButton extends StatelessWidget {
     this.size = FunButtonSize.large,
     this.funButtonBadge,
     this.onDisabledTap,
+    this.logDisabledTapAnalytics = true,
     this.variant = FunButtonVariant.primary,
     this.semanticsIdentifier,
   });
@@ -76,6 +77,7 @@ class FunButton extends StatelessWidget {
   final AnalyticsEvent analyticsEvent;
   final FunButtonBadge? funButtonBadge;
   final VoidCallback? onDisabledTap;
+  final bool logDisabledTapAnalytics;
   final String? semanticsIdentifier;
 
   /// Resolves theme colors for the current variant when not explicitly provided.
@@ -166,6 +168,7 @@ class FunButton extends StatelessWidget {
         borderSize: theme.borderWidthThin,
         baseBorderSize: theme.borderWidthThin,
         onDisabledTap: onDisabledTap,
+        logDisabledTapAnalytics: logDisabledTapAnalytics,
         child: Builder(
           builder: (context) {
             final isPressed =

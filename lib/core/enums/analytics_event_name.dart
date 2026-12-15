@@ -292,6 +292,10 @@ enum AnalyticsEventName {
   sliderAmountChanged('slider_amount_changed'),
   redirectCoinToNoAppFlow('redirect_coin_to_noapp_flow'),
   // Registration flow
+  registrationStepViewed('registration_step_viewed'),
+  registrationStepCompleted('registration_step_completed'),
+  registrationCompleted('registration_completed'),
+  registrationValidationError('registration_validation_error'),
   continueByEmailSignUpNewUserCliked(
     'continue_by_email_sign_up_new_user_clicked',
   ),
@@ -721,7 +725,8 @@ enum AnalyticsEventName {
   ),
   flowGenericErrorGoHomeClicked('flow_generic_error_go_home_clicked'),
   homeFaqIconClicked('home_faq_icon_clicked'),
-  offlineSuccessGotItTapped('offline_success_got_it_tapped');
+  offlineSuccessGotItTapped('offline_success_got_it_tapped'),
+  splashNoConnectionRetryClicked('splash_no_connection_retry_clicked');
 
   const AnalyticsEventName(this.value);
 

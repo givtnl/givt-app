@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:givt_app/core/failures/failures.dart';
 import 'package:givt_app/core/network/request_helper.dart';
@@ -91,7 +90,10 @@ class APIService {
       body: jsonEncode(body),
     );
     if (response.statusCode >= 400) {
-      throw HttpException(response.body);
+      throw GivtServerFailure.fromHttpResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+      );
     }
     return response.body;
   }
