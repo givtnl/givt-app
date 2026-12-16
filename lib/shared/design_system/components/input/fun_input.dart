@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:givt_app/core/enums/analytics_event_name.dart';
+import 'package:givt_app/features/family/shared/widgets/texts/label_large_text.dart';
+import 'package:givt_app/shared/design_system/components/input/email_typo_hint.dart';
 import 'package:givt_app/shared/design_system/components/input/fun_input_label.dart';
 import 'package:givt_app/shared/design_system/theme/fun_theme.dart';
-import 'package:givt_app/features/family/shared/widgets/texts/label_large_text.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
+import 'package:givt_app/utils/email_typo_helper.dart';
 import 'package:givt_app/utils/utils.dart';
 
 class FunInput extends StatefulWidget {
@@ -32,6 +37,8 @@ class FunInput extends StatefulWidget {
     this.errorMaxLines,
     this.minLines,
     this.maxLines = 1,
+    this.showEmailTypoHint = false,
+    this.semanticsIdentifier,
     super.key,
   });
 
@@ -65,6 +72,8 @@ class FunInput extends StatefulWidget {
   final int? errorMaxLines;
   final int? minLines;
   final int? maxLines;
+  final bool showEmailTypoHint;
+  final String? semanticsIdentifier;
 
   @override
   State<FunInput> createState() => _FunInputState();
@@ -83,6 +92,7 @@ class _FunInputState extends State<FunInput> {
   late FocusNode _focusNode;
   bool _ownsTextController = false;
   bool _ownsFocusNode = false;
+  String? _dismissedTypoFor;
 
   Widget? _leadingIcon(Widget? icon) {
     if (icon == null) {
@@ -168,6 +178,10 @@ class _FunInputState extends State<FunInput> {
   }
 
   void _onControllerChanged() {
+    if (_dismissedTypoFor != null &&
+        _textController.text.trim() != _dismissedTypoFor) {
+      _dismissedTypoFor = null;
+    }
     if (mounted) {
       setState(() {});
     }
@@ -177,6 +191,53 @@ class _FunInputState extends State<FunInput> {
     if (mounted) {
       setState(() {});
     }
+  }
+
+  String? _emailTypoSuggestion() {
+    if (!widget.showEmailTypoHint || !widget.enabled || widget.readOnly) {
+      return null;
+    }
+    final text = _textController.text;
+    if (text.trim() == _dismissedTypoFor) {
+      return null;
+    }
+    return EmailTypoHelper.suggestEmail(
+      text,
+      allowPrefixMatches: !_focusNode.hasFocus,
+    );
+  }
+
+  void _applyEmailTypoSuggestion(String suggestion) {
+    _dismissedTypoFor = null;
+    _textController.value = TextEditingValue(
+      text: suggestion,
+      selection: TextSelection.collapsed(offset: suggestion.length),
+    );
+    widget.onChanged?.call(suggestion);
+    _logEmailTypoEvent(
+      AnalyticsEventName.emailTypoSuggestionAccepted,
+      suggestion,
+    );
+  }
+
+  void _dismissEmailTypoSuggestion(String suggestion) {
+    setState(() {
+      _dismissedTypoFor = _textController.text.trim();
+    });
+    _logEmailTypoEvent(
+      AnalyticsEventName.emailTypoSuggestionDismissed,
+      suggestion,
+    );
+  }
+
+  void _logEmailTypoEvent(AnalyticsEventName eventName, String suggestion) {
+    final domain = suggestion.split('@').last;
+    unawaited(
+      AnalyticsHelper.logEvent(
+        eventName: eventName,
+        eventProperties: {'suggested_domain': domain},
+      ).catchError((Object _) {}),
+    );
   }
 
   FunInputLabelState _labelState() {
@@ -309,11 +370,36 @@ class _FunInputState extends State<FunInput> {
       style: labelStyle?.copyWith(color: theme.primary20),
     );
 
-    final content = LabeledField(
+    final fieldWidget = widget.semanticsIdentifier == null
+        ? field
+        : Semantics(
+            identifier: widget.semanticsIdentifier,
+            textField: true,
+            child: field,
+          );
+
+    final labeled = LabeledField(
       label: widget.label,
       labelState: _labelState(),
-      child: field,
+      child: fieldWidget,
     );
+
+    final typoSuggestion = _emailTypoSuggestion();
+    final content = typoSuggestion == null
+        ? labeled
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              labeled,
+              const SizedBox(height: 8),
+              EmailTypoHint(
+                suggestion: typoSuggestion,
+                onAccept: () => _applyEmailTypoSuggestion(typoSuggestion),
+                onDismiss: () => _dismissEmailTypoSuggestion(typoSuggestion),
+              ),
+            ],
+          );
 
     if (widget.heroTag == null) {
       return content;

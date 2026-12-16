@@ -14,7 +14,6 @@ import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/dialogs/fun_faq_bottom_sheet.dart';
-import 'package:givt_app/shared/widgets/email_typo_field.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
 import 'package:givt_app/utils/util.dart';
@@ -265,36 +264,27 @@ class _SignUpPageState extends State<SignUpPage> {
               textCapitalization: TextCapitalization.words,
             ),
             const SizedBox(height: 16),
-            EmailTypoField(
-              controller: _emailController,
-              screen: 'registration',
-              countryCode: _selectedCountry.countryCode,
+            InputFormField(
+              enabled: widget.email.isEmpty,
               readOnly: widget.email.isNotEmpty,
-              onApplied: (_) => setState(() {}),
-              fieldBuilder: (context, focusNode) {
-                return InputFormField(
-                  focusNode: focusNode,
-                  enabled: widget.email.isEmpty,
-                  readOnly: widget.email.isNotEmpty,
-                  controller: _emailController,
-                  onChanged: (value) => setState(() {}),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return context.l10n.invalidEmail;
-                    }
-                    if (!Util.emailRegEx.hasMatch(value)) {
-                      return context.l10n.invalidEmail;
-                    }
-                    return null;
-                  },
-                  autofillHints: const [
-                    AutofillHints.email,
-                    AutofillHints.username,
-                  ],
-                  hintText: context.l10n.email,
-                  keyboardType: TextInputType.emailAddress,
-                );
+              showEmailTypoHint: true,
+              controller: _emailController,
+              onChanged: (value) => setState(() {}),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return context.l10n.invalidEmail;
+                }
+                if (!Util.emailRegEx.hasMatch(value)) {
+                  return context.l10n.invalidEmail;
+                }
+                return null;
               },
+              autofillHints: const [
+                AutofillHints.email,
+                AutofillHints.username,
+              ],
+              hintText: context.l10n.email,
+              keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 16),
             InputFormField(

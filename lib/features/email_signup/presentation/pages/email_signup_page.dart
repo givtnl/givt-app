@@ -24,7 +24,6 @@ import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/dialogs/dialogs.dart';
 import 'package:givt_app/shared/dialogs/internet_connection_lost_dialog.dart';
 import 'package:givt_app/shared/widgets/base/base_state_consumer.dart';
-import 'package:givt_app/shared/widgets/email_typo_field.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:givt_app/shared/widgets/theme/app_theme_switcher.dart';
 import 'package:givt_app/utils/auth_utils.dart';
@@ -206,35 +205,24 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                               onChanged: _cubit.updateCountry,
                             ),
                             const SizedBox(height: 12),
-                            EmailTypoField(
+                            InputFormField(
+                              semanticsIdentifier: 'Email-Input',
                               controller: _emailController,
-                              screen: 'welcome',
-                              countryCode: state.country?.countryCode,
-                              onApplied: _cubit.updateEmail,
-                              fieldBuilder: (context, focusNode) {
-                                return Semantics(
-                                  identifier: 'Email-Input',
-                                  textField: true,
-                                  child: InputFormField(
-                                    focusNode: focusNode,
-                                    controller: _emailController,
-                                    hintText: locals.email,
-                                    onChanged: _cubit.updateEmail,
-                                    validator: (value) {
-                                      if (!_cubit.validateEmail(value)) {
-                                        return context.l10n.invalidEmail;
-                                      }
+                              hintText: locals.email,
+                              showEmailTypoHint: true,
+                              onChanged: _cubit.updateEmail,
+                              validator: (value) {
+                                if (!_cubit.validateEmail(value)) {
+                                  return context.l10n.invalidEmail;
+                                }
 
-                                      return null;
-                                    },
-                                    keyboardType: TextInputType.emailAddress,
-                                    autofillHints: const [
-                                      AutofillHints.username,
-                                      AutofillHints.email,
-                                    ],
-                                  ),
-                                );
+                                return null;
                               },
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
                             ),
                             const Spacer(),
                             Padding(
