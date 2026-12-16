@@ -326,6 +326,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
             controller: _emailController,
             enabled: widget.email.isEmpty,
             readOnly: widget.email.isNotEmpty,
+            showEmailTypoHint: true,
             onChanged: (value) => setState(() {}),
             validator: (value) {
               if (value == null || value.isEmpty) {

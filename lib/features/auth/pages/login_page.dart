@@ -183,6 +183,7 @@ class _LoginPageState extends State<LoginPage> {
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               readOnly: !widget.isEmailEditable,
+              showEmailTypoHint: true,
               autofillHints: const [
                 AutofillHints.username,
                 AutofillHints.email,

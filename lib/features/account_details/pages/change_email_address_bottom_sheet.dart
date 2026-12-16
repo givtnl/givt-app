@@ -77,6 +77,7 @@ class _ChangeEmailAddressBottomSheetState
                 hintText: locals.email,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.go,
+                showEmailTypoHint: true,
                 errorText: _emailError,
                 onChanged: (_) {
                   setState(() {

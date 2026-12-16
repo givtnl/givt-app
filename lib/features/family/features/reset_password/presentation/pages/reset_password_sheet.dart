@@ -75,6 +75,7 @@ class _ResetPasswordSheetState extends State<ResetPasswordSheet> {
                 FunInput(
                   controller: emailController,
                   keyboardType: TextInputType.emailAddress,
+                  showEmailTypoHint: true,
                   errorText: _emailError,
                   onChanged: (_) {
                     setState(() {

@@ -205,26 +205,24 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                               onChanged: _cubit.updateCountry,
                             ),
                             const SizedBox(height: 12),
-                            Semantics(
-                              identifier: 'Email-Input',
-                              textField: true,
-                              child: InputFormField(
-                                controller: _emailController,
-                                hintText: locals.email,
-                                onChanged: _cubit.updateEmail,
-                                validator: (value) {
-                                  if (!_cubit.validateEmail(value)) {
-                                    return context.l10n.invalidEmail;
-                                  }
+                            InputFormField(
+                              semanticsIdentifier: 'Email-Input',
+                              controller: _emailController,
+                              hintText: locals.email,
+                              showEmailTypoHint: true,
+                              onChanged: _cubit.updateEmail,
+                              validator: (value) {
+                                if (!_cubit.validateEmail(value)) {
+                                  return context.l10n.invalidEmail;
+                                }
 
-                                  return null;
-                                },
-                                keyboardType: TextInputType.emailAddress,
-                                autofillHints: const [
-                                  AutofillHints.username,
-                                  AutofillHints.email,
-                                ],
-                              ),
+                                return null;
+                              },
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
                             ),
                             const Spacer(),
                             Padding(

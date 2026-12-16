@@ -267,6 +267,7 @@ class _SignUpPageState extends State<SignUpPage> {
             InputFormField(
               enabled: widget.email.isEmpty,
               readOnly: widget.email.isNotEmpty,
+              showEmailTypoHint: true,
               controller: _emailController,
               onChanged: (value) => setState(() {}),
               validator: (value) {

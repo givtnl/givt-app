@@ -34,6 +34,8 @@ class InputFormField extends StatelessWidget {
     this.minLines,
     this.maxLines = 1,
     this.onTap,
+    this.showEmailTypoHint = false,
+    this.semanticsIdentifier,
   });
 
   final TextEditingController controller;
@@ -60,6 +62,8 @@ class InputFormField extends StatelessWidget {
   final int? minLines;
   final int? maxLines;
   final VoidCallback? onTap;
+  final bool showEmailTypoHint;
+  final String? semanticsIdentifier;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +100,8 @@ class InputFormField extends StatelessWidget {
           errorMaxLines: errorMaxLines,
           minLines: minLines,
           maxLines: maxLines,
+          showEmailTypoHint: showEmailTypoHint,
+          semanticsIdentifier: semanticsIdentifier,
         );
       },
     );
