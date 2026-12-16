@@ -14,6 +14,7 @@ import 'package:givt_app/core/network/network_info.dart';
 import 'package:givt_app/features/amount_presets/models/models.dart';
 import 'package:givt_app/features/auth/models/models.dart';
 import 'package:givt_app/features/auth/repositories/auth_repository.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/shared/models/models.dart';
 import 'package:givt_app/utils/utils.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -39,7 +40,11 @@ class AuthCubit extends Cubit<AuthState> {
   AuthCubit(
     this._authRepositoy, {
     NetworkInfo? networkInfo,
+    Future<String> Function()? getLocalTimezone,
   }) : _networkInfo = networkInfo,
+       _getLocalTimezone =
+           getLocalTimezone ??
+           (() async => (await FlutterTimezone.getLocalTimezone()).identifier),
        super(const AuthState()) {
     _sessionSubscription = _authRepositoy.hasSessionStream().listen((
       hasSession,
@@ -50,6 +55,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   final AuthRepository _authRepositoy;
   final NetworkInfo? _networkInfo;
+  final Future<String> Function() _getLocalTimezone;
   late StreamSubscription<bool> _sessionSubscription;
   Future<RefreshSessionResult>? _inFlightRefresh;
   bool _isLoggingOut = false;
@@ -414,7 +420,7 @@ class AuthCubit extends Cubit<AuthState> {
         email: email,
         country: country.countryCode,
         appLanguage: locale,
-        timeZoneId: (await FlutterTimezone.getLocalTimezone()).identifier,
+        timeZoneId: await _getLocalTimezone(),
         amountLimit: country.isUS ? 4999 : 499,
       );
 
@@ -431,6 +437,13 @@ class AuthCubit extends Cubit<AuthState> {
           'id': unRegisteredUserExt.guid,
           'profile_country': country.countryCode,
         },
+      );
+
+      unawaited(
+        RegistrationAnalytics.logStepCompleted(
+          step: RegistrationStep.emailSignup,
+          country: country.countryCode,
+        ),
       );
 
       final newNotificationId = await _updateNotificationId(

@@ -12,6 +12,7 @@ import 'package:givt_app/features/family/shared/widgets/texts/body_medium_text.d
 import 'package:givt_app/features/family/shared/widgets/texts/title_large_text.dart';
 import 'package:givt_app/features/give/models/for_you_flow_context.dart';
 import 'package:givt_app/features/give/utils/for_you_discovery_resolvers.dart';
+import 'package:givt_app/features/give/utils/for_you_gps_location_permission.dart';
 import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
@@ -32,10 +33,18 @@ enum _DiscoveryState {
 class ForYouGpsDiscoveryPage extends StatefulWidget {
   const ForYouGpsDiscoveryPage({
     required this.flowContext,
+    this.locationPermission,
+    this.isLocationServiceEnabled,
     super.key,
   });
 
   final ForYouFlowContext flowContext;
+
+  /// Injected in tests; production uses the default [ForYouGpsLocationPermission].
+  final ForYouGpsLocationPermission? locationPermission;
+
+  /// Injected in tests; production uses [Geolocator.isLocationServiceEnabled].
+  final Future<bool> Function()? isLocationServiceEnabled;
 
   @override
   State<ForYouGpsDiscoveryPage> createState() => _ForYouGpsDiscoveryPageState();
@@ -64,7 +73,16 @@ class _ForYouGpsDiscoveryPageState extends State<ForYouGpsDiscoveryPage> {
   }
 
   Future<void> _start() async {
-    final permission = await Geolocator.requestPermission();
+    late final LocationPermission permission;
+    try {
+      permission =
+          await (widget.locationPermission ?? ForYouGpsLocationPermission())
+              .request();
+    } on Object {
+      if (!mounted) return;
+      await _handlePermissionFailure();
+      return;
+    }
     if (!mounted) return;
 
     if (permission != LocationPermission.whileInUse &&
@@ -107,7 +125,8 @@ class _ForYouGpsDiscoveryPageState extends State<ForYouGpsDiscoveryPage> {
 
   Future<void> _handlePermissionFailure() async {
     await _waitForMinimumDuration();
-    final isEnabled = await Geolocator.isLocationServiceEnabled();
+    final isEnabled =
+        await (widget.isLocationServiceEnabled ?? Geolocator.isLocationServiceEnabled)();
     if (!mounted) return;
 
     if (!isEnabled) {

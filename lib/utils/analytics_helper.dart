@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:posthog_flutter/posthog_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/shared/models/models.dart';
+import 'package:posthog_flutter/posthog_flutter.dart';
 
 class AnalyticsHelper {
   static const String amountKey = 'amount';
@@ -27,6 +28,19 @@ class AnalyticsHelper {
   static const String contributionLevelKey = 'contribution_level';
   static const String filterKey = 'filter';
   static const String filterValueKey = 'filter_value';
+  static const String screenNameKey = 'screen_name';
+  static const String countryKey = 'country';
+  static const String giftAidAuthorisedKey = 'gift_aid_authorised';
+  static const String fieldKey = 'field';
+  static const String reasonKey = 'reason';
+  static const String sourceKey = 'source';
+
+  @visibleForTesting
+  static Future<void> Function(
+    String eventName,
+    Map<String, Object> properties,
+  )?
+  testCaptureOverride;
 
   static bool _isInitialized = false;
   static Completer<void>? _initCompleter;
@@ -122,10 +136,15 @@ class AnalyticsHelper {
         ),
     };
 
-    await Posthog().capture(
-      eventName: eventName,
-      properties: _withCommonProperties(properties),
-    );
+    final fullProperties = _withCommonProperties(properties);
+    if (testCaptureOverride != null) {
+      await testCaptureOverride!(eventName, fullProperties);
+    } else {
+      await Posthog().capture(
+        eventName: eventName,
+        properties: fullProperties,
+      );
+    }
 
     log('$eventName pressed with event properties: $eventProperties');
   }

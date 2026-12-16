@@ -9,6 +9,7 @@ import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/features/creditcard_setup/cubit/stripe_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/errors/retry_error_widget.dart';
 import 'package:givt_app/features/family/shared/widgets/loading/full_screen_loading_widget.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
 import 'package:givt_app/l10n/l10n.dart';
 import 'package:givt_app/utils/analytics_helper.dart';
@@ -21,6 +22,7 @@ class CreditCardDetails extends StatefulWidget {
     required this.onSuccess,
     this.onFlowEnded,
     this.shrink = false,
+    this.trackRegistrationAnalytics = false,
     super.key,
   });
 
@@ -32,6 +34,7 @@ class CreditCardDetails extends StatefulWidget {
 
   /// Called when Stripe setup was not completed (cancel, error, dismiss).
   final VoidCallback? onFlowEnded;
+  final bool trackRegistrationAnalytics;
 
   @override
   State<CreditCardDetails> createState() => _CreditCardDetailsState();
@@ -41,6 +44,7 @@ class CreditCardDetails extends StatefulWidget {
     required VoidCallback onSuccess,
     VoidCallback? onFlowEnded,
     bool shrink = true,
+    bool trackRegistrationAnalytics = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -55,6 +59,7 @@ class CreditCardDetails extends StatefulWidget {
         shrink: shrink,
         onSuccess: onSuccess,
         onFlowEnded: onFlowEnded,
+        trackRegistrationAnalytics: trackRegistrationAnalytics,
       ),
     );
   }
@@ -64,10 +69,26 @@ class _CreditCardDetailsState extends State<CreditCardDetails> {
   bool showPaymentSheet = false;
   bool _handedOffToNativeStripe = false;
   bool _stripeSetupCompleted = false;
+  String? _registrationCountry;
 
   @override
   void initState() {
     super.initState();
+    if (widget.trackRegistrationAnalytics) {
+      if (widget.parentContext.mounted) {
+        _registrationCountry = widget.parentContext
+            .read<AuthCubit>()
+            .state
+            .user
+            .country;
+      }
+      unawaited(
+        RegistrationAnalytics.logStepViewed(
+          step: RegistrationStep.registrationStripeSheet,
+          country: _registrationCountry,
+        ),
+      );
+    }
     // Defer fetch until after first frame so the route is stable.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -104,8 +125,16 @@ class _CreditCardDetailsState extends State<CreditCardDetails> {
 
       await StripeHelper(parent).presentSetupPaymentSheet();
       if (!parent.mounted) return;
-      _handleStripeRegistrationSuccess(parent);
       final user = parent.read<AuthCubit>().state.user;
+      if (widget.trackRegistrationAnalytics) {
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.registrationStripeSheet,
+            country: _registrationCountry ?? user.country,
+          ),
+        );
+      }
+      _handleStripeRegistrationSuccess(parent);
       unawaited(
         AnalyticsHelper.setUserProperties(
           userId: user.guid,

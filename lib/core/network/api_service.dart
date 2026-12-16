@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:givt_app/core/failures/failures.dart';
 import 'package:givt_app/core/network/request_helper.dart';
@@ -91,7 +90,10 @@ class APIService {
       body: jsonEncode(body),
     );
     if (response.statusCode >= 400) {
-      throw HttpException(response.body);
+      throw GivtServerFailure.fromHttpResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+      );
     }
     return response.body;
   }
@@ -178,32 +180,6 @@ class APIService {
           }
 
           return [];
-        });
-  }
-
-  Future<bool> putBeaconBatteryStatus({
-    required String beaconId,
-    required Map<String, dynamic> query,
-    required Map<String, dynamic> body,
-  }) async {
-    final url = Uri.https(
-      _apiURL,
-      '/v2/beacons/$beaconId',
-      query,
-    );
-    return client
-        .put(
-          url,
-          body: jsonEncode(body),
-        )
-        .then((response) {
-          if (response.statusCode >= 400) {
-            throw GivtServerFailure(
-              statusCode: response.statusCode,
-              body: jsonDecode(response.body) as Map<String, dynamic>,
-            );
-          }
-          return response.statusCode == 200;
         });
   }
 

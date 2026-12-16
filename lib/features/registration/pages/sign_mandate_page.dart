@@ -7,15 +7,16 @@ import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/account_details/personal_info_edit_sheets.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/features/family/shared/widgets/buttons/givt_back_button_flat.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
 import 'package:givt_app/features/registration/widgets/sign_mandate_detail_row.dart';
 import 'package:givt_app/features/registration/widgets/sign_mandate_uk_dd_footer.dart';
 import 'package:givt_app/features/review_donations/utils/navigation_helper.dart';
 import 'package:givt_app/l10n/arb/app_localizations.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/models/user_ext.dart';
 import 'package:givt_app/shared/pages/flow_generic_error_extra.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
@@ -31,8 +32,28 @@ import 'package:go_router/go_router.dart';
 ///
 /// Uses [RegistrationBloc] for signing; [AuthCubit] for the current user.
 /// Editable rows open the same account `showChange*` sheets as personal info.
-class SignMandatePage extends StatelessWidget {
+class SignMandatePage extends StatefulWidget {
   const SignMandatePage({super.key});
+
+  @override
+  State<SignMandatePage> createState() => _SignMandatePageState();
+}
+
+class _SignMandatePageState extends State<SignMandatePage> {
+  @override
+  void initState() {
+    super.initState();
+    final country = context.read<AuthCubit>().state.user.country;
+    final isUk = Country.unitedKingdomCodes().contains(country);
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: isUk
+            ? RegistrationStep.signBacsMandate
+            : RegistrationStep.signSepaMandate,
+        country: country,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,6 +277,12 @@ class SignMandatePage extends StatelessWidget {
     final result = await showChangeBankDetailsSheetForUser(context, user);
     if (!context.mounted) return;
     if (result == BankDetailsSheetResult.mandateAlreadySigned) {
+      unawaited(
+        RegistrationAnalytics.logStepCompleted(
+          step: RegistrationStep.signBacsMandate,
+          country: user.country,
+        ),
+      );
       await navigateAfterMandateSigning(context, user.country);
     }
   }

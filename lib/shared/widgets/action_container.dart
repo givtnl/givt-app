@@ -26,10 +26,12 @@ class ActionContainer extends StatefulWidget {
     this.onLongPress,
     this.onLongPressUp,
     this.onDisabledTap,
+    this.logDisabledTapAnalytics = true,
   });
 
   final VoidCallback? onTap;
   final VoidCallback? onDisabledTap;
+  final bool logDisabledTapAnalytics;
   final VoidCallback? onTapCancel;
   final VoidCallback? onTapUp;
   final VoidCallback? onTapDown;
@@ -77,23 +79,26 @@ class _ActionContainerState extends State<ActionContainer> {
 
   @override
   Widget build(BuildContext context) {
-    borderColor =
-        widget.isDisabled ? AppTheme.givtGraycece : widget.borderColor;
+    borderColor = widget.isDisabled
+        ? AppTheme.givtGraycece
+        : widget.borderColor;
     return widget.isDisabled
         ? widget.onDisabledTap != null
-            ? GestureDetector(
-                onTap: () {
-                  unawaited(
-                    AnalyticsHelper.logEvent(
-                      eventName: widget.analyticsEvent.name,
-                      eventProperties: widget.analyticsEvent.parameters,
-                    ),
-                  );
-                  widget.onDisabledTap?.call();
-                },
-                child: _buildContainer(widget.child),
-              )
-            : _buildContainer(widget.child)
+              ? GestureDetector(
+                  onTap: () {
+                    if (widget.logDisabledTapAnalytics) {
+                      unawaited(
+                        AnalyticsHelper.logEvent(
+                          eventName: widget.analyticsEvent.name,
+                          eventProperties: widget.analyticsEvent.parameters,
+                        ),
+                      );
+                    }
+                    widget.onDisabledTap?.call();
+                  },
+                  child: _buildContainer(widget.child),
+                )
+              : _buildContainer(widget.child)
         : GestureDetector(
             onLongPress: widget.onLongPress == null
                 ? null
@@ -151,8 +156,10 @@ class _ActionContainerState extends State<ActionContainer> {
     if (!_isPressed) {
       return null;
     }
-    final opositeMargin =
-        (widget.baseBorderSize - widget.borderSize).clamp(0.0, double.infinity);
+    final opositeMargin = (widget.baseBorderSize - widget.borderSize).clamp(
+      0.0,
+      double.infinity,
+    );
     var margin = EdgeInsets.zero;
     if (base.isLeft) margin += EdgeInsets.only(right: opositeMargin);
     if (base.isTop) margin += EdgeInsets.only(bottom: opositeMargin);
@@ -166,8 +173,9 @@ class _ActionContainerState extends State<ActionContainer> {
   }) {
     return BorderSide(
       color: borderColor!,
-      width:
-          isBaseSide && !_isPressed ? widget.baseBorderSize : widget.borderSize,
+      width: isBaseSide && !_isPressed
+          ? widget.baseBorderSize
+          : widget.borderSize,
     );
   }
 

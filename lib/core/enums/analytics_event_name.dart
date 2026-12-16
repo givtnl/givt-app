@@ -208,6 +208,9 @@ enum AnalyticsEventName {
   externalDonationsCreateSearchTapped(
     'external_donations_create_search_tapped',
   ),
+  externalDonationsCreateFilterTileClicked(
+    'external_donations_create_filter_tile_clicked',
+  ),
   externalDonationsManageClicked('external_donations_manage_clicked'),
   externalDonationsManageAmountClicked(
     'external_donations_manage_amount_clicked',
@@ -287,9 +290,12 @@ enum AnalyticsEventName {
   organisationCardClicked('organisation_card_clicked'),
   organisationDetailsContinueClicked('organisation_details_continue_clicked'),
   sliderAmountChanged('slider_amount_changed'),
-  chooseAmountDonateClicked('choose_amount_donate_clicked'),
   redirectCoinToNoAppFlow('redirect_coin_to_noapp_flow'),
   // Registration flow
+  registrationStepViewed('registration_step_viewed'),
+  registrationStepCompleted('registration_step_completed'),
+  registrationCompleted('registration_completed'),
+  registrationValidationError('registration_validation_error'),
   continueByEmailSignUpNewUserCliked(
     'continue_by_email_sign_up_new_user_clicked',
   ),
@@ -338,7 +344,6 @@ enum AnalyticsEventName {
   choseGiveWithCoin('chose_give_with_coin'),
   choseGiveWithQRCode('chose_give_with_qr_code'),
   cancelGive('cancel_give'),
-  giveHomeTabsChanged('give_home_tabs_changed'),
   forYouSearchTapped('for_you_search_tapped'),
   forYouOtherWaysLocationTapped('for_you_other_ways_location_tapped'),
   forYouOtherWaysQrTapped('for_you_other_ways_qr_tapped'),
@@ -622,7 +627,14 @@ enum AnalyticsEventName {
   generosityHuntLevelTileClicked('generosity_hunt_level_tile_clicked'),
   generosityHuntLevelStart('generosity_hunt_level_start'),
   generosityHuntBarcodeScanned('generosity_hunt_barcode_scanned'),
+  @Deprecated('Placeholder. Do not use for product buttons.')
   debugButtonClicked('debug_button_clicked'),
+  recurringStep1SelectOrganisationListClicked(
+    'recurring_step1_select_organisation_list_clicked',
+  ),
+  recurringStep1SelectOrganisationContinueClicked(
+    'recurring_step1_select_organisation_continue_clicked',
+  ),
   recurringStep2SetAmountFrequencySelected(
     'recurring_step2_set_amount_frequency_selected',
   ),
@@ -714,6 +726,7 @@ enum AnalyticsEventName {
   flowGenericErrorGoHomeClicked('flow_generic_error_go_home_clicked'),
   homeFaqIconClicked('home_faq_icon_clicked'),
   offlineSuccessGotItTapped('offline_success_got_it_tapped'),
+  splashNoConnectionRetryClicked('splash_no_connection_retry_clicked'),
   emailTypoSuggestionAccepted('email_typo_suggestion_accepted'),
   emailTypoSuggestionDismissed('email_typo_suggestion_dismissed');
 

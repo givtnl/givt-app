@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
 import 'package:givt_app/core/enums/enums.dart';
-import 'package:givt_app/shared/design_system/design_system.dart';
+import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/shared/widgets/texts/texts.dart';
+import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
 import 'package:givt_app/features/registration/bloc/registration_bloc.dart';
 import 'package:givt_app/l10n/l10n.dart';
+import 'package:givt_app/shared/design_system/design_system.dart';
 import 'package:givt_app/shared/widgets/fun_scaffold.dart';
 import 'package:go_router/go_router.dart';
 
@@ -40,13 +44,24 @@ class _SepaMandateIntroPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
+    final country = context.read<AuthCubit>().state.user.country;
     return _MandateSetupIntroScaffold(
+      step: RegistrationStep.sepaMandateExplanation,
+      country: country,
       title: locals.mandateIntroTitleSepa,
       body: locals.mandateIntroBodySepa,
-      onContinue: () => context.goNamed(
-        Pages.signSepaMandate.name,
-        extra: context.read<RegistrationBloc>(),
-      ),
+      onContinue: () {
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.sepaMandateExplanation,
+            country: country,
+          ),
+        );
+        context.goNamed(
+          Pages.signSepaMandate.name,
+          extra: context.read<RegistrationBloc>(),
+        );
+      },
     );
   }
 }
@@ -58,27 +73,64 @@ class BacsExplanationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
+    final country = context.read<AuthCubit>().state.user.country;
     return _MandateSetupIntroScaffold(
+      step: RegistrationStep.bacsMandateExplanation,
+      country: country,
       title: locals.mandateIntroTitleUk,
       body: locals.mandateIntroBodyUk,
-      onContinue: () => context.goNamed(
-        Pages.signBacsMandate.name,
-        extra: context.read<RegistrationBloc>(),
-      ),
+      onContinue: () {
+        unawaited(
+          RegistrationAnalytics.logStepCompleted(
+            step: RegistrationStep.bacsMandateExplanation,
+            country: country,
+          ),
+        );
+        context.goNamed(
+          Pages.signBacsMandate.name,
+          extra: context.read<RegistrationBloc>(),
+        );
+      },
     );
   }
 }
 
-class _MandateSetupIntroScaffold extends StatelessWidget {
+class _MandateSetupIntroScaffold extends StatefulWidget {
   const _MandateSetupIntroScaffold({
+    required this.step,
+    required this.country,
     required this.title,
     required this.body,
     required this.onContinue,
   });
 
+  final RegistrationStep step;
+  final String country;
   final String title;
   final String body;
   final VoidCallback onContinue;
+
+  @override
+  State<_MandateSetupIntroScaffold> createState() =>
+      _MandateSetupIntroScaffoldState();
+}
+
+class _MandateSetupIntroScaffoldState
+    extends State<_MandateSetupIntroScaffold> {
+  bool _hasTrackedView = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_hasTrackedView || ModalRoute.isCurrentOf(context) == false) return;
+    _hasTrackedView = true;
+    unawaited(
+      RegistrationAnalytics.logStepViewed(
+        step: widget.step,
+        country: widget.country,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -103,14 +155,14 @@ class _MandateSetupIntroScaffold extends StatelessWidget {
                         FunIconGivy.phone(),
                         const SizedBox(height: 24),
                         TitleMediumText(
-                          title,
+                          widget.title,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: BodyMediumText(
-                            body,
+                            widget.body,
                             textAlign: TextAlign.center,
                             color: FunTheme.of(context).primary20,
                           ),
@@ -123,7 +175,7 @@ class _MandateSetupIntroScaffold extends StatelessWidget {
             ),
           ),
           FunButton(
-            onTap: onContinue,
+            onTap: widget.onContinue,
             text: context.l10n.buttonContinue,
             analyticsEvent: AnalyticsEventName.continueClicked.toEvent(),
           ),
