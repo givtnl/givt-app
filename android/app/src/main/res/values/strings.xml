@@ -2,4 +2,37 @@
     <string name="flutter_shared_pref_name">net.givtapp.droid2</string>
     <string name="facebook_app_id">623135970055229</string>
     <string name="facebook_client_token">5f700de9f47fe82513aecd9a4fab58d9</string>
+    <string name="asset_statements" translatable="false">
+      [{
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://givt.app\"
+        }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://www.givt.app\"
+        }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://givtapp.net\"
+        }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://www.givtapp.net\"
+        }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://cloud.givtapp.net\"
+        }
+      }]
+    </string>
 </resources>

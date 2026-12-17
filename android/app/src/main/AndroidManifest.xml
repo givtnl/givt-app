@@ -140,6 +140,9 @@
         </activity>
 
         <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
+        <meta-data
             android:name="com.google.android.gms.wallet.api.enabled"
             android:value="true" />
         <!-- Don't delete the meta-data below.
