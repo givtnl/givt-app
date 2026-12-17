@@ -74,6 +74,11 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
 
   @override
   void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _phoneNumberController.dispose();
     getIt<AvatarsCubit>().clear();
     _cubit.close();
     super.dispose();
@@ -81,13 +86,16 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
 
   @override
   Widget build(BuildContext context) {
-    return BaseStateConsumer(
-      cubit: _cubit,
-      onLoading: (context) => const Scaffold(
-        body: Center(child: CustomCircularProgressIndicator()),
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: BaseStateConsumer(
+        cubit: _cubit,
+        onLoading: (context) => const Scaffold(
+          body: Center(child: CustomCircularProgressIndicator()),
+        ),
+        onData: registrationForm,
+        onCustom: handleCustom,
       ),
-      onData: registrationForm,
-      onCustom: handleCustom,
     );
   }
 
@@ -107,34 +115,32 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
         ),
         title: context.l10n.signUpPageTitle,
       ),
-      body: AutofillGroup(
-        child: CustomScrollView(
-          slivers: <Widget>[
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  RandomAvatar(
-                    id: user.guid,
-                    profileType: 1,
-                    onClick: () {
-                      AvatarSelectionBottomsheet.show(
-                        context,
-                        user.guid,
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  _buildSignUpForm(locals),
-                  const Spacer(),
-                  _buildBottomWidgetGroup(locals, user),
-                  const SizedBox(height: 32),
-                ],
-              ),
+      body: CustomScrollView(
+        slivers: <Widget>[
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Column(
+              children: [
+                const SizedBox(height: 16),
+                RandomAvatar(
+                  id: user.guid,
+                  profileType: 1,
+                  onClick: () {
+                    AvatarSelectionBottomsheet.show(
+                      context,
+                      user.guid,
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                _buildSignUpForm(locals),
+                const Spacer(),
+                _buildBottomWidgetGroup(locals, user),
+                const SizedBox(height: 32),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -142,6 +148,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
   void handleCustom(BuildContext context, UsSignupCustom custom) {
     switch (custom) {
       case UsSignupRedirectToAddMembers():
+        TextInput.finishAutofillContext();
         context.pushReplacementNamed(
           FamilyPages.permitUSBiometric.name,
           extra: PermitBiometricRequest.registration(
@@ -149,6 +156,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
           ),
         );
       case UsSignupRedirectToHome():
+        TextInput.finishAutofillContext();
         context.pushReplacementNamed(
           FamilyPages.permitUSBiometric.name,
           extra: PermitBiometricRequest.registration(
@@ -161,8 +169,6 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
   }
 
   Future<void> _register(UserExt user) async {
-    TextInput.finishAutofillContext();
-
     unawaited(
       AnalyticsHelper.logEvent(
         eventName: AnalyticsEventName.registrationFilledInPersonalInfoSheetFilled,
@@ -267,6 +273,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
               return null;
             },
             onChanged: (value) => setState(() {}),
+            autofillHints: const [AutofillHints.givenName],
             hintText: context.l10n.registrationParentFirstName,
             keyboardType: TextInputType.text,
             textCapitalization: TextCapitalization.sentences,
@@ -284,6 +291,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
               }
               return null;
             },
+            autofillHints: const [AutofillHints.familyName],
             hintText: context.l10n.registrationParentLastName,
             keyboardType: TextInputType.text,
             textCapitalization: TextCapitalization.sentences,
@@ -338,10 +346,10 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
               return null;
             },
             autofillHints: const [
-              AutofillHints.email,
               AutofillHints.username,
+              AutofillHints.email,
             ],
-            hintText: '',
+            hintText: context.l10n.email,
             keyboardType: TextInputType.emailAddress,
           ),
           const SizedBox(height: 16),

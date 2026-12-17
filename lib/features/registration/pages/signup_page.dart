@@ -165,7 +165,6 @@ class _SignUpPageState extends State<SignUpPage> {
   }
 
   Future<void> _register() async {
-    TextInput.finishAutofillContext();
     setState(() {
       isLoading = true;
     });
@@ -176,6 +175,7 @@ class _SignUpPageState extends State<SignUpPage> {
       });
       return;
     }
+    TextInput.finishAutofillContext();
     unawaited(
       AnalyticsHelper.logEvent(
         eventName:
@@ -231,6 +231,7 @@ class _SignUpPageState extends State<SignUpPage> {
     return Form(
       key: _formKey,
       child: AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -280,8 +281,8 @@ class _SignUpPageState extends State<SignUpPage> {
                 return null;
               },
               autofillHints: const [
-                AutofillHints.email,
                 AutofillHints.username,
+                AutofillHints.email,
               ],
               hintText: context.l10n.email,
               keyboardType: TextInputType.emailAddress,

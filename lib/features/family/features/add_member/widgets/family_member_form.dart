@@ -154,10 +154,6 @@ class FamilyMemberForm extends StatelessWidget {
           },
           keyboardType: TextInputType.emailAddress,
           showEmailTypoHint: true,
-          autofillHints: const [
-            AutofillHints.username,
-            AutofillHints.email,
-          ],
           controller: emailController,
           hintText: context.l10n.email,
           textInputAction: TextInputAction.done,

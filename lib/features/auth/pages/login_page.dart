@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
@@ -35,8 +34,6 @@ class _LoginPageState extends State<LoginPage> {
   late TextEditingController passwordController;
   bool obscureText = true;
 
-  Timer? _debounceTimer;
-
   @override
   void initState() {
     super.initState();
@@ -44,10 +41,14 @@ class _LoginPageState extends State<LoginPage> {
     passwordController = TextEditingController();
   }
 
-  Future<void> onLogin(BuildContext context) async {
-    // This will trigger the autofill context too many times
-    // TextInput.finishAutofillContext();
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
 
+  Future<void> onLogin(BuildContext context) async {
     if (formKey.currentState!.validate()) {
       try {
         await context
@@ -58,10 +59,12 @@ class _LoginPageState extends State<LoginPage> {
               navigate: widget.navigate,
             )
             .whenComplete(() {
+          if (!context.mounted) return;
           final authState = context.read<AuthCubit>().state;
 
           if (authState.status == AuthStatus.authenticated ||
               authState.status == AuthStatus.biometricCheck) {
+            TextInput.finishAutofillContext();
             context.pop(true);
           }
         });
@@ -168,102 +171,100 @@ class _LoginPageState extends State<LoginPage> {
     return FunBottomSheet(
       title: locals.login,
       closeAction: () => context.pop(),
-      content: Form(
-        key: formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 24),
-            BodyMediumText(
-              locals.loginText,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            InputFormField(
-              controller: emailController,
-              keyboardType: TextInputType.emailAddress,
-              readOnly: !widget.isEmailEditable,
-              showEmailTypoHint: true,
-              autofillHints: const [
-                AutofillHints.username,
-                AutofillHints.email,
-              ],
-              onChanged: (value) {
-                if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
-                _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-                  setState(() {});
-                });
-              },
-              validator: (value) {
-                if (value == null ||
-                    value.isEmpty ||
-                    !Util.emailRegEx.hasMatch(value)) {
-                  return locals.invalidEmail;
-                }
-                return null;
-              },
-              hintText: locals.email,
-            ),
-            const SizedBox(height: 16),
-            Semantics(
-              identifier: 'Login-Bottomsheet-Password-Input',
-              textField: true,
-              child: InputFormField(
-              controller: passwordController,
-              autofillHints: const [AutofillHints.password],
-              keyboardType: TextInputType.visiblePassword,
-              onChanged: (_) => setState(() {}),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return locals.passwordRule;
-                }
-                if (value.length < 7) {
-                  return locals.passwordRule;
-                }
-                if (value.contains(RegExp('[0-9]')) == false) {
-                  return locals.passwordRule;
-                }
-                if (value.contains(RegExp('[A-Z]')) == false) {
-                  return locals.passwordRule;
-                }
-
-                return null;
-              },
-              obscureText: obscureText,
-              textInputAction: TextInputAction.done,
-              hintText: locals.password,
-              suffixIcon: IconButton(
-                icon: Icon(
-                  semanticLabel: 'passwordeye',
-                  obscureText ? Icons.visibility : Icons.visibility_off,
-                ),
-                onPressed: () {
-                  setState(() {
-                    obscureText = !obscureText;
-                  });
-                },
+      content: AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel,
+        child: Form(
+          key: formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              BodyMediumText(
+                locals.loginText,
+                textAlign: TextAlign.center,
               ),
-            ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Align(
-                child: TextButton(
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    builder: (context) => ResetPasswordSheet(
-                      initialEmail: emailController.text,
+              const SizedBox(height: 24),
+              InputFormField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                readOnly: !widget.isEmailEditable,
+                showEmailTypoHint: true,
+                autofillHints: const [
+                  AutofillHints.username,
+                  AutofillHints.email,
+                ],
+                onChanged: (_) => setState(() {}),
+                validator: (value) {
+                  if (value == null ||
+                      value.isEmpty ||
+                      !Util.emailRegEx.hasMatch(value)) {
+                    return locals.invalidEmail;
+                  }
+                  return null;
+                },
+                hintText: locals.email,
+              ),
+              const SizedBox(height: 16),
+              Semantics(
+                identifier: 'Login-Bottomsheet-Password-Input',
+                textField: true,
+                child: InputFormField(
+                  controller: passwordController,
+                  autofillHints: const [AutofillHints.password],
+                  keyboardType: TextInputType.visiblePassword,
+                  onChanged: (_) => setState(() {}),
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return locals.passwordRule;
+                    }
+                    if (value.length < 7) {
+                      return locals.passwordRule;
+                    }
+                    if (value.contains(RegExp('[0-9]')) == false) {
+                      return locals.passwordRule;
+                    }
+                    if (value.contains(RegExp('[A-Z]')) == false) {
+                      return locals.passwordRule;
+                    }
+
+                    return null;
+                  },
+                  obscureText: obscureText,
+                  textInputAction: TextInputAction.done,
+                  hintText: locals.password,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      semanticLabel: 'passwordeye',
+                      obscureText ? Icons.visibility : Icons.visibility_off,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        obscureText = !obscureText;
+                      });
+                    },
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Align(
+                  child: TextButton(
+                    onPressed: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      builder: (context) => ResetPasswordSheet(
+                        initialEmail: emailController.text,
+                      ),
+                    ),
+                    child: TitleSmallText(
+                      locals.forgotPassword,
                     ),
                   ),
-                  child: TitleSmallText(
-                    locals.forgotPassword,
-                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       primaryButton: FunButton(

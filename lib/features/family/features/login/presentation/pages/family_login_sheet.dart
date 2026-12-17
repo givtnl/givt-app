@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/family/app/injection.dart';
 import 'package:givt_app/features/family/features/login/cubit/family_login_cubit.dart';
@@ -49,10 +50,14 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
     passwordController = TextEditingController();
   }
 
-  Future<void> onLogin(BuildContext context) async {
-    // This will trigger the autofill context too many times
-    // TextInput.finishAutofillContext();
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
 
+  Future<void> onLogin(BuildContext context) async {
     if (!formKey.currentState!.validate()) return;
 
     await _cubit.login(
@@ -76,24 +81,29 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return BaseStateConsumer(
-      cubit: _cubit,
-      onCustom: onCustom,
-      onData: (context, data) => showLoginForm(data),
-      onLoading: (context) {
-        return FunBottomSheet(
-          title: context.l10n.login,
-          icon: const CustomCircularProgressIndicator(),
-          content: const BodyMediumText(
-            "We're logging you in",
-          ),
-        );
-      },
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: BaseStateConsumer(
+        cubit: _cubit,
+        onCustom: onCustom,
+        onData: (context, data) => showLoginForm(data),
+        onLoading: (context) {
+          return FunBottomSheet(
+            title: context.l10n.login,
+            icon: const CustomCircularProgressIndicator(),
+            content: const BodyMediumText(
+              "We're logging you in",
+            ),
+          );
+        },
+      ),
     );
   }
 
   Widget showLoginForm(String email) {
-    emailController.text = email;
+    if (emailController.text != email) {
+      emailController.text = email;
+    }
 
     return FunBottomSheet(
       title: context.l10n.login,
@@ -197,6 +207,7 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
     switch (state) {
       case LoginSuccess():
         if (!context.mounted) return;
+        TextInput.finishAutofillContext();
         context.pop();
         await widget.navigate(context);
       case TwoAttemptsLeftDialog():

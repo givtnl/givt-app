@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:givt_app/app/injection/injection.dart';
@@ -178,9 +179,11 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                       minHeight: constraint.maxHeight,
                     ),
                     child: IntrinsicHeight(
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
+                      child: AutofillGroup(
+                        onDisposeAction: AutofillContextAction.cancel,
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
                           children: [
                             const SizedBox(
                               height: 24,
@@ -278,6 +281,9 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                                   ? () async {
                                       // Hide keyboard when continue button is tapped
                                       FocusScope.of(context).unfocus();
+                                      TextInput.finishAutofillContext(
+                                        shouldSave: false,
+                                      );
 
                                       final country =
                                           state.country ??
@@ -326,6 +332,7 @@ class _EmailSignupPageState extends State<EmailSignupPage> {
                           ],
                         ),
                       ),
+                    ),
                     ),
                   ),
                 );
