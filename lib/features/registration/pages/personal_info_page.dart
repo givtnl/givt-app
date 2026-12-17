@@ -62,6 +62,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
   Country _selectedPhoneCountry = Country.sortedCountries().first;
   bool isLoading = false;
   bool _navigatedToPaymentConfirm = false;
+  bool _hasCommittedAutofill = false;
 
   bool get _isUk =>
       Country.unitedKingdomCodes().contains(_selectedCountry.countryCode);
@@ -182,9 +183,20 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
               isLoading = false;
             });
           }
+          if ((state.status == RegistrationStatus.sepaMandateExplanation ||
+                  state.status ==
+                      RegistrationStatus.bacsDirectDebitMandateExplanation) &&
+              !_hasCommittedAutofill) {
+            _hasCommittedAutofill = true;
+            TextInput.finishAutofillContext();
+          }
           if (state.status == RegistrationStatus.confirmPaymentDetails &&
               !_navigatedToPaymentConfirm) {
             _navigatedToPaymentConfirm = true;
+            if (!_hasCommittedAutofill) {
+              _hasCommittedAutofill = true;
+              TextInput.finishAutofillContext();
+            }
             setState(() {
               isLoading = false;
             });
@@ -194,9 +206,11 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
             );
           }
         },
-        child: Form(
-          key: _formKey,
-          child: LayoutBuilder(
+        child: AutofillGroup(
+          onDisposeAction: AutofillContextAction.cancel,
+          child: Form(
+            key: _formKey,
+            child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
                 child: ConstrainedBox(
@@ -405,6 +419,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
             },
           ),
         ),
+        ),
       ),
     );
   }
@@ -466,7 +481,6 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
   }
 
   Future<void> _onNext() async {
-    TextInput.finishAutofillContext();
     if (_formKey.currentState!.validate() == false) {
       _reportAllCurrentFieldErrors();
       return;
@@ -683,7 +697,7 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
         inputFormatters: toUpperCase ? [UpperCaseTextFormatter()] : [],
         onChanged: onChanged ?? (value) => setState(() {}),
         validator: validator,
-        autofillHints: autofillHints ?? const [],
+        autofillHints: autofillHints,
         keyboardType: keyboardType,
       ),
     );
