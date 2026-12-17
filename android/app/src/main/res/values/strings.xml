@@ -33,6 +33,12 @@
           \"namespace\": \"web\",
           \"site\": \"https://cloud.givtapp.net\"
         }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://manage.givtapp.net\"
+        }
       }]
     </string>
 </resources>
