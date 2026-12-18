@@ -1,0 +1,17 @@
+<resources>
+    <string name="asset_statements" translatable="false">
+      [{
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://dev.givtapp.net\"
+        }
+      }, {
+        \"relation\": [\"delegate_permission/common.get_login_creds\"],
+        \"target\": {
+          \"namespace\": \"web\",
+          \"site\": \"https://dev-dashboard.givtapp.net\"
+        }
+      }]
+    </string>
+</resources>
