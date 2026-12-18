@@ -13,19 +13,7 @@
         \"relation\": [\"delegate_permission/common.get_login_creds\"],
         \"target\": {
           \"namespace\": \"web\",
-          \"site\": \"https://www.givt.app\"
-        }
-      }, {
-        \"relation\": [\"delegate_permission/common.get_login_creds\"],
-        \"target\": {
-          \"namespace\": \"web\",
           \"site\": \"https://givtapp.net\"
-        }
-      }, {
-        \"relation\": [\"delegate_permission/common.get_login_creds\"],
-        \"target\": {
-          \"namespace\": \"web\",
-          \"site\": \"https://www.givtapp.net\"
         }
       }, {
         \"relation\": [\"delegate_permission/common.get_login_creds\"],
