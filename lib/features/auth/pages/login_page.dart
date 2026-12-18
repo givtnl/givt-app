@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/family/features/reset_password/presentation/pages/reset_password_sheet.dart';
@@ -62,6 +65,12 @@ class _LoginPageState extends State<LoginPage> {
                 credentialsVerified = true;
                 if (mounted) {
                   TextInput.finishAutofillContext();
+                  unawaited(
+                    PasswordSaveService.resolve().savePassword(
+                      username: emailController.text,
+                      password: passwordController.text,
+                    ),
+                  );
                 }
               },
             )
@@ -192,10 +201,10 @@ class _LoginPageState extends State<LoginPage> {
                 keyboardType: TextInputType.emailAddress,
                 readOnly: !widget.isEmailEditable,
                 showEmailTypoHint: true,
-                autofillHints: const [
+                autofillHints: credentialAutofillHints(const [
                   AutofillHints.username,
                   AutofillHints.email,
-                ],
+                ]),
                 onChanged: (_) => setState(() {}),
                 validator: (value) {
                   if (value == null ||
@@ -213,7 +222,9 @@ class _LoginPageState extends State<LoginPage> {
                 textField: true,
                 child: InputFormField(
                   controller: passwordController,
-                  autofillHints: const [AutofillHints.password],
+                  autofillHints: credentialAutofillHints(const [
+                    AutofillHints.password,
+                  ]),
                   keyboardType: TextInputType.visiblePassword,
                   onChanged: (_) => setState(() {}),
                   validator: (value) {

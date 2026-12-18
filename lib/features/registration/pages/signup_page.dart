@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/registration/analytics/registration_analytics.dart';
@@ -280,10 +281,10 @@ class _SignUpPageState extends State<SignUpPage> {
                 }
                 return null;
               },
-              autofillHints: const [
+              autofillHints: credentialAutofillHints(const [
                 AutofillHints.username,
                 AutofillHints.email,
-              ],
+              ]),
               hintText: context.l10n.email,
               keyboardType: TextInputType.emailAddress,
             ),
@@ -303,9 +304,9 @@ class _SignUpPageState extends State<SignUpPage> {
                 }
                 return null;
               },
-              autofillHints: const [
+              autofillHints: credentialAutofillHints(const [
                 AutofillHints.newPassword,
-              ],
+              ]),
               obscureText: _obscureText,
               hintText: locals.password,
               suffixIcon: IconButton(
