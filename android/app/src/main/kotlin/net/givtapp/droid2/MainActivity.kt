@@ -14,12 +14,11 @@ import androidx.credentials.exceptions.CreateCredentialNoCreateOptionException
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugins.GeneratedPluginRegistrant
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity: FlutterFragmentActivity() {
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
-        GeneratedPluginRegistrant.registerWith(flutterEngine)
+        super.configureFlutterEngine(flutterEngine)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -75,6 +74,7 @@ class MainActivity: FlutterFragmentActivity() {
         }
 
         try {
+            Log.i(TAG, "Starting Credential Manager password save")
             val credentialManager = CredentialManager.create(this)
             val request = CreatePasswordRequest(id = username, password = password)
             credentialManager.createCredentialAsync(
@@ -84,13 +84,20 @@ class MainActivity: FlutterFragmentActivity() {
                 executor = ContextCompat.getMainExecutor(this),
                 callback = object : CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException> {
                     override fun onResult(response: CreateCredentialResponse) {
+                        Log.i(TAG, "createCredential result: saved")
                         replyOnce("saved")
                     }
 
                     override fun onError(e: CreateCredentialException) {
                         when (e) {
-                            is CreateCredentialCancellationException -> replyOnce("cancelled")
-                            is CreateCredentialNoCreateOptionException -> replyOnce("no_provider")
+                            is CreateCredentialCancellationException -> {
+                                Log.i(TAG, "createCredential result: cancelled")
+                                replyOnce("cancelled")
+                            }
+                            is CreateCredentialNoCreateOptionException -> {
+                                Log.w(TAG, "createCredential result: no_provider")
+                                replyOnce("no_provider")
+                            }
                             else -> {
                                 Log.w(TAG, "createCredential failed: ${e.type}")
                                 replyOnce("error")
