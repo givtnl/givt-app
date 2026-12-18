@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/config/app_config.dart';
 import 'package:givt_app/core/enums/country.dart';
 import 'package:givt_app/core/network/network_info.dart';
@@ -52,6 +55,7 @@ void main() {
   late _FakeFamilyAuthRepository familyAuthRepository;
   late _FakeImpactGroupsRepository impactGroupsRepository;
   late _FakeNetworkInfo networkInfo;
+  late _FakePasswordSaveService passwordSaveService;
   late _StubAuthCubit authCubit;
   late AvatarsCubit avatarsCubit;
   late _StubUsSignupCubit usSignupCubit;
@@ -73,6 +77,7 @@ void main() {
     familyAuthRepository = _FakeFamilyAuthRepository();
     impactGroupsRepository = _FakeImpactGroupsRepository();
     networkInfo = _FakeNetworkInfo();
+    passwordSaveService = _FakePasswordSaveService();
     avatarsCubit = AvatarsCubit(_FakeAvatarsRepository());
     usSignupCubit = _StubUsSignupCubit(
       familyAuthRepository,
@@ -82,6 +87,7 @@ void main() {
     GetIt.instance
       ..registerSingleton<SharedPreferences>(prefs)
       ..registerSingleton<AppConfig>(AppConfig())
+      ..registerSingleton<PasswordSaveService>(passwordSaveService)
       ..registerSingleton<NetworkInfo>(networkInfo)
       ..registerSingleton<RequestHelper>(_FakeRequestHelper())
       ..registerSingleton<AvatarsCubit>(avatarsCubit)
@@ -194,9 +200,19 @@ void main() {
         expect(fields.length, 2);
         expect(
           fields.first.autofillHints,
-          containsAllInOrder([AutofillHints.username, AutofillHints.email]),
+          [
+            AutofillHints.username,
+            AutofillHints.email,
+            androidSaveSuppressionCredentialHint,
+          ],
         );
-        expect(fields.last.autofillHints, [AutofillHints.password]);
+        expect(
+          fields.last.autofillHints,
+          [
+            AutofillHints.password,
+            androidSaveSuppressionCredentialHint,
+          ],
+        );
 
         tester.testTextInput.log.clear();
 
@@ -207,6 +223,7 @@ void main() {
         final calls = _finishAutofillCalls(tester);
         expect(calls, isNotEmpty);
         expect(calls, everyElement(isFalse));
+        expect(passwordSaveService.savedCredentials, isEmpty);
       },
     );
 
@@ -254,6 +271,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
 
         // Dismiss the wrong-credentials dialog.
         Navigator.of(tester.element(find.byType(WarningDialog))).pop();
@@ -271,6 +289,10 @@ void main() {
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
         expect(calls.first, isTrue);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'user@givt.app', password: 'RightPass1')],
+        );
       },
     );
 
@@ -329,6 +351,10 @@ void main() {
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
         expect(calls.first, isTrue);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'user@givt.app', password: 'RightPass1')],
+        );
       },
     );
 
@@ -377,6 +403,10 @@ void main() {
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
         expect(calls.first, isTrue);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'user@givt.app', password: 'RightPass1')],
+        );
       },
     );
   });
@@ -442,6 +472,7 @@ void main() {
           isTrue,
         );
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
 
         // Complete login successfully -> commits once before pop.
         loginCompleter.complete();
@@ -450,6 +481,10 @@ void main() {
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
         expect(calls.first, isTrue);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'parent@givt.app', password: 'Secret123')],
+        );
       },
     );
 
@@ -494,6 +529,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
       },
     );
   });
@@ -570,15 +606,26 @@ void main() {
         expect(fields[1].autofillHints, [AutofillHints.familyName]);
         expect(
           fields[2].autofillHints,
-          [AutofillHints.username, AutofillHints.email],
+          [
+            AutofillHints.username,
+            AutofillHints.email,
+            androidSaveSuppressionCredentialHint,
+          ],
         );
-        expect(fields[3].autofillHints, [AutofillHints.newPassword]);
+        expect(
+          fields[3].autofillHints,
+          [
+            AutofillHints.newPassword,
+            androidSaveSuppressionCredentialHint,
+          ],
+        );
 
         // Invalid submit (empty password, unchecked terms) must NOT commit.
         tester.testTextInput.log.clear();
         await tester.tap(find.byType(FunButton).last);
         await tester.pump();
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
 
         await tester.enterText(find.byType(TextField).at(0), 'Jane');
         await tester.enterText(find.byType(TextField).at(1), 'Doe');
@@ -592,6 +639,8 @@ void main() {
 
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
+        // Backend registration happens on PersonalInfoPage, not SignUpPage.
+        expect(passwordSaveService.savedCredentials, isEmpty);
       },
     );
 
@@ -652,9 +701,19 @@ void main() {
         expect(fields[2].autofillHints, [AutofillHints.telephoneNumber]);
         expect(
           fields[3].autofillHints,
-          [AutofillHints.username, AutofillHints.email],
+          [
+            AutofillHints.username,
+            AutofillHints.email,
+            androidSaveSuppressionCredentialHint,
+          ],
         );
-        expect(fields[4].autofillHints, [AutofillHints.newPassword]);
+        expect(
+          fields[4].autofillHints,
+          [
+            AutofillHints.newPassword,
+            androidSaveSuppressionCredentialHint,
+          ],
+        );
 
         await tester.enterText(find.byType(TextField).at(0), 'Jane');
         await tester.enterText(find.byType(TextField).at(1), 'Doe');
@@ -684,6 +743,7 @@ void main() {
           isTrue,
         );
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
 
         // Complete registration -> commits once on redirect.
         usSignupCubit.completeRegistration();
@@ -693,6 +753,50 @@ void main() {
         expect(find.text('Biometric'), findsOneWidget);
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'ususer@givt.app', password: 'Secret123')],
+        );
+      },
+    );
+
+    testWidgets(
+      'saves password via Credential Manager on UsSignupRedirectToHome',
+      (tester) async {
+        setMobileViewport(tester);
+        usSignupCubit.nextCustom = const UsSignupRedirectToHome();
+
+        await tester.pumpWidget(
+          wrapWithRouter(
+            home: const UsSignUpPage(email: 'ususer@givt.app'),
+            routes: {
+              'US-PERMIT-BIOMETRIC-US': (_) =>
+                  const Scaffold(body: Text('Biometric')),
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField).at(0), 'Jane');
+        await tester.enterText(find.byType(TextField).at(1), 'Doe');
+        await tester.enterText(find.byType(TextField).at(2), '2025550123');
+        await tester.enterText(find.byType(TextField).at(4), 'Secret123');
+        await tester.tap(find.byType(Checkbox));
+        await tester.pump();
+
+        await tester.tap(find.byType(FunButton).last);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(passwordSaveService.savedCredentials, isEmpty);
+
+        usSignupCubit.completeRegistration();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.text('Biometric'), findsOneWidget);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'ususer@givt.app', password: 'Secret123')],
+        );
       },
     );
   });
@@ -744,23 +848,168 @@ void main() {
           isFalse,
         );
 
-        // Invalid tap on Next must not commit autofill context.
+        // Invalid tap on Next must not commit autofill context or save.
         tester.testTextInput.log.clear();
         await tester.tap(find.byType(FunButton).last);
         await tester.pump();
         expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
+
+        // Backend registration failure must not save.
+        registrationBloc.emit(
+          registrationBloc.state.copyWith(
+            status: RegistrationStatus.failure,
+            email: 'nl@givt.app',
+            password: 'Secret123',
+          ),
+        );
+        await tester.pump();
+        expect(_finishAutofillCalls(tester), isEmpty);
+        expect(passwordSaveService.savedCredentials, isEmpty);
 
         // Transitioning RegistrationBloc to sepaMandateExplanation commits
-        // once.
+        // once and triggers Credential Manager save with state email/password.
         registrationBloc.emit(
           registrationBloc.state.copyWith(
             status: RegistrationStatus.sepaMandateExplanation,
+            email: 'nl@givt.app',
+            password: 'Secret123',
           ),
         );
         await tester.pumpAndSettle();
 
         final calls = _finishAutofillCalls(tester);
         expect(calls.where((save) => save).length, 1);
+        expect(
+          passwordSaveService.savedCredentials,
+          [(username: 'nl@givt.app', password: 'Secret123')],
+        );
+      },
+    );
+  });
+
+  group('Android Credential Manager password save', () {
+    test('credentialAutofillHints appends saveSuppressionCredential on Android '
+        'and omits it on iOS', () {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      expect(
+        credentialAutofillHints(const [AutofillHints.password]),
+        [AutofillHints.password, androidSaveSuppressionCredentialHint],
+      );
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      expect(
+        credentialAutofillHints(const [AutofillHints.password]),
+        [AutofillHints.password],
+      );
+    });
+
+    test(
+      'MethodChannelPasswordSaveService maps statuses, trims username, '
+      'and handles errors without throwing',
+      () async {
+        const channel = MethodChannel('net.givtapp/credentials_test');
+        final recordedCalls = <MethodCall>[];
+        Object? nextResponse = 'saved';
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              recordedCalls.add(call);
+              if (nextResponse is Exception) {
+                throw nextResponse;
+              }
+              return nextResponse;
+            });
+        addTearDown(() {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null);
+          debugDefaultTargetPlatformOverride = null;
+        });
+
+        final logs = <String>[];
+        final service = MethodChannelPasswordSaveService(
+          channel: channel,
+          logger: (message, {isWarning = false}) => logs.add(message),
+        );
+
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+        expect(
+          await service.savePassword(
+            username: '  user@givt.app ',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.saved,
+        );
+        expect(recordedCalls.length, 1);
+        expect(recordedCalls.first.method, 'savePassword');
+        expect(recordedCalls.first.arguments, {
+          'username': 'user@givt.app',
+          'password': 'Secret123',
+        });
+
+        nextResponse = 'cancelled';
+        expect(
+          await service.savePassword(
+            username: 'user@givt.app',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.cancelled,
+        );
+
+        nextResponse = 'no_provider';
+        expect(
+          await service.savePassword(
+            username: 'user@givt.app',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.noProvider,
+        );
+
+        nextResponse = PlatformException(code: 'ERR');
+        expect(
+          await service.savePassword(
+            username: 'user@givt.app',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.error,
+        );
+
+        nextResponse = MissingPluginException();
+        expect(
+          await service.savePassword(
+            username: 'user@givt.app',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.unsupported,
+        );
+
+        // Blank credentials are rejected without invoking platform channel.
+        final callsBeforeBlank = recordedCalls.length;
+        expect(
+          await service.savePassword(username: '   ', password: 'Secret123'),
+          PasswordSaveResult.error,
+        );
+        expect(
+          await service.savePassword(username: 'user@givt.app', password: ''),
+          PasswordSaveResult.error,
+        );
+        expect(recordedCalls.length, callsBeforeBlank);
+
+        // Non-Android platforms are a no-op.
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        nextResponse = 'saved';
+        expect(
+          await service.savePassword(
+            username: 'user@givt.app',
+            password: 'Secret123',
+          ),
+          PasswordSaveResult.unsupported,
+        );
+        expect(recordedCalls.length, callsBeforeBlank);
+        expect(logs, isNotEmpty);
       },
     );
   });
@@ -893,6 +1142,7 @@ class _StubUsSignupCubit extends UsSignupCubit {
   _StubUsSignupCubit(super.authRepository, super.impactGroupsRepository);
 
   Completer<void>? _pendingSave;
+  UsSignupCustom nextCustom = const UsSignupRedirectToAddMembers();
 
   @override
   Future<void> init() async {
@@ -921,11 +1171,24 @@ class _StubUsSignupCubit extends UsSignupCubit {
     emitLoading();
     _pendingSave = Completer<void>();
     await _pendingSave!.future;
-    emitCustom(const UsSignupRedirectToAddMembers());
+    emitCustom(nextCustom);
   }
 
   void completeRegistration() {
     _pendingSave?.complete();
+  }
+}
+
+class _FakePasswordSaveService extends PasswordSaveService {
+  final savedCredentials = <({String username, String password})>[];
+
+  @override
+  Future<PasswordSaveResult> savePassword({
+    required String username,
+    required String password,
+  }) async {
+    savedCredentials.add((username: username, password: password));
+    return PasswordSaveResult.saved;
   }
 }
 

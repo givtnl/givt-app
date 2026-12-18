@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:get_it/get_it.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/config/app_config.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/core/network/network.dart';
@@ -111,6 +112,9 @@ Future<void> _initCoreDependencies() async {
   final sharedPreferences = await SharedPreferences.getInstance();
   getIt
     ..registerSingleton(AppConfig())
+    ..registerLazySingleton<PasswordSaveService>(
+      MethodChannelPasswordSaveService.new,
+    )
     ..registerLazySingleton(InternetConnection.new)
     ..registerLazySingleton(NotificationService.new)
     ..registerLazySingleton(() => sharedPreferences)

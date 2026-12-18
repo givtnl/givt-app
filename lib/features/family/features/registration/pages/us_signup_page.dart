@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/family/app/family_pages.dart';
 import 'package:givt_app/features/family/app/injection.dart';
@@ -159,6 +160,12 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
     switch (custom) {
       case UsSignupRedirectToAddMembers():
         TextInput.finishAutofillContext();
+        unawaited(
+          PasswordSaveService.resolve().savePassword(
+            username: _emailController.text,
+            password: _passwordController.text,
+          ),
+        );
         context.pushReplacementNamed(
           FamilyPages.permitUSBiometric.name,
           extra: PermitBiometricRequest.registration(
@@ -167,6 +174,12 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
         );
       case UsSignupRedirectToHome():
         TextInput.finishAutofillContext();
+        unawaited(
+          PasswordSaveService.resolve().savePassword(
+            username: _emailController.text,
+            password: _passwordController.text,
+          ),
+        );
         context.pushReplacementNamed(
           FamilyPages.permitUSBiometric.name,
           extra: PermitBiometricRequest.registration(
@@ -357,10 +370,10 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
               }
               return null;
             },
-            autofillHints: const [
+            autofillHints: credentialAutofillHints(const [
               AutofillHints.username,
               AutofillHints.email,
-            ],
+            ]),
             hintText: context.l10n.email,
             keyboardType: TextInputType.emailAddress,
           ),
@@ -381,9 +394,9 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
 
               return null;
             },
-            autofillHints: const [
+            autofillHints: credentialAutofillHints(const [
               AutofillHints.newPassword,
-            ],
+            ]),
             obscureText: _obscureText,
             hintText: AppLocalizations.of(context).password,
             suffixIcon: IconButton(

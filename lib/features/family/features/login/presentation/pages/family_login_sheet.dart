@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/enums/analytics_event_name.dart';
 import 'package:givt_app/features/family/app/injection.dart';
 import 'package:givt_app/features/family/features/login/cubit/family_login_cubit.dart';
@@ -130,10 +133,10 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               readOnly: true,
-              autofillHints: const [
+              autofillHints: credentialAutofillHints(const [
                 AutofillHints.username,
                 AutofillHints.email,
-              ],
+              ]),
               onChanged: (_) => setState(() {}),
               validator: (value) {
                 if (value == null ||
@@ -148,7 +151,9 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
             const SizedBox(height: 16),
             InputFormField(
               controller: passwordController,
-              autofillHints: const [AutofillHints.password],
+              autofillHints: credentialAutofillHints(const [
+                AutofillHints.password,
+              ]),
               keyboardType: TextInputType.visiblePassword,
               onChanged: (_) => setState(() {}),
               validator: (value) {
@@ -216,6 +221,12 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
       case LoginSuccess():
         if (!context.mounted) return;
         TextInput.finishAutofillContext();
+        unawaited(
+          PasswordSaveService.resolve().savePassword(
+            username: emailController.text,
+            password: passwordController.text,
+          ),
+        );
         context.pop();
         await widget.navigate(context);
       case TwoAttemptsLeftDialog():

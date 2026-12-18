@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:givt_app/app/routes/routes.dart';
+import 'package:givt_app/core/auth/password_save_service.dart';
 import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/auth/widgets/widgets.dart';
@@ -117,6 +118,18 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
     }
   }
 
+  void _commitAutofillAndSavePassword(RegistrationState state) {
+    if (_hasCommittedAutofill) return;
+    _hasCommittedAutofill = true;
+    TextInput.finishAutofillContext();
+    unawaited(
+      PasswordSaveService.resolve().savePassword(
+        username: state.email,
+        password: state.password,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final locals = context.l10n;
@@ -183,20 +196,15 @@ class _PersonalInfoPageState extends State<PersonalInfoPage> {
               isLoading = false;
             });
           }
-          if ((state.status == RegistrationStatus.sepaMandateExplanation ||
-                  state.status ==
-                      RegistrationStatus.bacsDirectDebitMandateExplanation) &&
-              !_hasCommittedAutofill) {
-            _hasCommittedAutofill = true;
-            TextInput.finishAutofillContext();
+          if (state.status == RegistrationStatus.sepaMandateExplanation ||
+              state.status ==
+                  RegistrationStatus.bacsDirectDebitMandateExplanation) {
+            _commitAutofillAndSavePassword(state);
           }
           if (state.status == RegistrationStatus.confirmPaymentDetails &&
               !_navigatedToPaymentConfirm) {
             _navigatedToPaymentConfirm = true;
-            if (!_hasCommittedAutofill) {
-              _hasCommittedAutofill = true;
-              TextInput.finishAutofillContext();
-            }
+            _commitAutofillAndSavePassword(state);
             setState(() {
               isLoading = false;
             });
