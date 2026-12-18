@@ -33,6 +33,7 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
   late TextEditingController emailController;
   late TextEditingController passwordController;
   bool obscureText = true;
+  String? _lastEmail;
 
   final FamilyLoginCubit _cubit = getIt<FamilyLoginCubit>();
 
@@ -86,8 +87,14 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
       child: BaseStateConsumer(
         cubit: _cubit,
         onCustom: onCustom,
-        onData: (context, data) => showLoginForm(data),
+        onData: (context, data) {
+          _lastEmail = data;
+          return showLoginForm(data);
+        },
         onLoading: (context) {
+          if (_lastEmail != null) {
+            return showLoginForm(_lastEmail!, isLoading: true);
+          }
           return FunBottomSheet(
             title: context.l10n.login,
             icon: const CustomCircularProgressIndicator(),
@@ -100,7 +107,7 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
     );
   }
 
-  Widget showLoginForm(String email) {
+  Widget showLoginForm(String email, {bool isLoading = false}) {
     if (emailController.text != email) {
       emailController.text = email;
     }
@@ -192,8 +199,9 @@ class _FamilyLoginSheetState extends State<FamilyLoginSheet> {
         ),
       ),
       primaryButton: FunButton(
-        isDisabled: !isEnabled,
-        onTap: isEnabled ? () => onLogin(context) : null,
+        isDisabled: !isEnabled || isLoading,
+        isLoading: isLoading,
+        onTap: isEnabled && !isLoading ? () => onLogin(context) : null,
         text: context.l10n.login,
         analyticsEvent: AnalyticsEventName.loginClicked.toEvent(),
       ),

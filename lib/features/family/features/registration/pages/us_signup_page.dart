@@ -52,6 +52,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
   bool _acceptPolicy = false;
   bool _obscureText = true;
   Country _selectedCountry = Country.us;
+  UserExt? _lastUser;
 
   final UsSignupCubit _cubit = getIt<UsSignupCubit>();
 
@@ -90,16 +91,25 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
       onDisposeAction: AutofillContextAction.cancel,
       child: BaseStateConsumer(
         cubit: _cubit,
-        onLoading: (context) => const Scaffold(
-          body: Center(child: CustomCircularProgressIndicator()),
-        ),
-        onData: registrationForm,
+        onLoading: (context) => _lastUser != null
+            ? registrationForm(context, _lastUser!, isLoading: true)
+            : const Scaffold(
+                body: Center(child: CustomCircularProgressIndicator()),
+              ),
+        onData: (context, user) {
+          _lastUser = user;
+          return registrationForm(context, user);
+        },
         onCustom: handleCustom,
       ),
     );
   }
 
-  Widget registrationForm(BuildContext context, UserExt user) {
+  Widget registrationForm(
+    BuildContext context,
+    UserExt user, {
+    bool isLoading = false,
+  }) {
     final locals = AppLocalizations.of(context);
     // Show the form
     return FunScaffold(
@@ -135,7 +145,7 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
                 const SizedBox(height: 16),
                 _buildSignUpForm(locals),
                 const Spacer(),
-                _buildBottomWidgetGroup(locals, user),
+                _buildBottomWidgetGroup(locals, user, isLoading: isLoading),
                 const SizedBox(height: 32),
               ],
             ),
@@ -229,8 +239,9 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
 
   Widget _buildBottomWidgetGroup(
     AppLocalizations locals,
-    UserExt user,
-  ) {
+    UserExt user, {
+    bool isLoading = false,
+  }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -244,8 +255,9 @@ class _UsSignUpPageState extends State<UsSignUpPage> {
         ),
         const SizedBox(height: 12),
         FunButton(
-          isDisabled: !_isEnabled,
-          onTap: _isEnabled ? () => _register(user) : null,
+          isDisabled: !_isEnabled || isLoading,
+          isLoading: isLoading,
+          onTap: _isEnabled && !isLoading ? () => _register(user) : null,
           text: context.l10n.buttonContinue,
           analyticsEvent: AnalyticsEventName
               .registrationContinueAfterPersonalInfoClicked

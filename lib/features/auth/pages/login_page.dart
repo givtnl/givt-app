@@ -50,6 +50,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> onLogin(BuildContext context) async {
     if (formKey.currentState!.validate()) {
+      var credentialsVerified = false;
       try {
         await context
             .read<AuthCubit>()
@@ -57,14 +58,16 @@ class _LoginPageState extends State<LoginPage> {
               email: emailController.text,
               password: passwordController.text,
               navigate: widget.navigate,
+              onCredentialsVerified: () {
+                credentialsVerified = true;
+                if (mounted) {
+                  TextInput.finishAutofillContext();
+                }
+              },
             )
             .whenComplete(() {
           if (!context.mounted) return;
-          final authState = context.read<AuthCubit>().state;
-
-          if (authState.status == AuthStatus.authenticated ||
-              authState.status == AuthStatus.biometricCheck) {
-            TextInput.finishAutofillContext();
+          if (credentialsVerified) {
             context.pop(true);
           }
         });

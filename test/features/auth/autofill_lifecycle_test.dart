@@ -273,6 +273,112 @@ void main() {
         expect(calls.first, isTrue);
       },
     );
+
+    testWidgets(
+      'commits autofill context before AppRouter goNamed unmounts LoginPage '
+      'on authenticated',
+      (tester) async {
+        setMobileViewport(tester);
+        authCubit.nextLoginStatus = AuthStatus.authenticated;
+
+        await tester.pumpWidget(
+          wrapWithRouter(
+            routes: {
+              'home': (_) => const Scaffold(body: Text('Home')),
+            },
+            home: BlocListener<AuthCubit, AuthState>(
+              listener: (context, state) {
+                if (state.status == AuthStatus.authenticated) {
+                  context.goNamed('home');
+                }
+              },
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () {
+                      showModalBottomSheet<bool>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => const LoginPage(
+                          email: 'user@givt.app',
+                          isEmailEditable: true,
+                        ),
+                      );
+                    },
+                    child: const Text('Open Login'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Login'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField).last, 'RightPass1');
+        await tester.pump();
+
+        tester.testTextInput.log.clear();
+        await tester.tap(find.byType(FunButton).last);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Home'), findsOneWidget);
+        expect(find.byType(LoginPage), findsNothing);
+
+        final calls = _finishAutofillCalls(tester);
+        expect(calls.where((save) => save).length, 1);
+        expect(calls.first, isTrue);
+      },
+    );
+
+    testWidgets(
+      'commits autofill context and pops even when session stream flips '
+      'status to loading immediately after biometricCheck',
+      (tester) async {
+        setMobileViewport(tester);
+        authCubit
+          ..nextLoginStatus = AuthStatus.biometricCheck
+          ..emitLoadingAfterSuccess = true;
+
+        await tester.pumpWidget(
+          wrapWithRouter(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () {
+                    showModalBottomSheet<bool>(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => const LoginPage(
+                        email: 'user@givt.app',
+                        isEmailEditable: true,
+                      ),
+                    );
+                  },
+                  child: const Text('Open Login'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Login'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField).last, 'RightPass1');
+        await tester.pump();
+
+        tester.testTextInput.log.clear();
+        await tester.tap(find.byType(FunButton).last);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(LoginPage), findsNothing);
+        final calls = _finishAutofillCalls(tester);
+        expect(calls.where((save) => save).length, 1);
+        expect(calls.first, isTrue);
+      },
+    );
   });
 
   group('FamilyLoginSheet autofill lifecycle', () {
@@ -315,13 +421,26 @@ void main() {
         await tester.enterText(find.byType(TextField).last, 'Secret123');
         await tester.pump();
 
+        final passwordStateBefore = tester.state<EditableTextState>(
+          find.byType(EditableText).last,
+        );
+
         tester.testTextInput.log.clear();
 
-        // Start login -> enters loading state. AutofillGroup must NOT dispose.
+        // Start login -> enters loading state. AutofillGroup and fields must
+        // stay mounted so the TextInputConnection remains active.
         await tester.tap(find.byType(FunButton).last);
         await tester.pump();
 
         expect(find.byType(AutofillGroup), findsOneWidget);
+        expect(find.byType(EditableText), findsNWidgets(2));
+        expect(
+          identical(
+            passwordStateBefore,
+            tester.state<EditableTextState>(find.byType(EditableText).last),
+          ),
+          isTrue,
+        );
         expect(_finishAutofillCalls(tester), isEmpty);
 
         // Complete login successfully -> commits once before pop.
@@ -544,13 +663,26 @@ void main() {
         await tester.tap(find.byType(Checkbox));
         await tester.pump();
 
+        final passwordStateBefore = tester.state<EditableTextState>(
+          find.byType(EditableText).at(4),
+        );
+
         tester.testTextInput.log.clear();
 
-        // Tap register -> cubit enters loading state without committing.
+        // Tap register -> cubit enters loading state without unmounting fields
+        // or committing.
         await tester.tap(find.byType(FunButton).last);
         await tester.pump(const Duration(milliseconds: 50));
 
         expect(find.byType(AutofillGroup), findsOneWidget);
+        expect(find.byType(EditableText), findsNWidgets(5));
+        expect(
+          identical(
+            passwordStateBefore,
+            tester.state<EditableTextState>(find.byType(EditableText).at(4)),
+          ),
+          isTrue,
+        );
         expect(_finishAutofillCalls(tester), isEmpty);
 
         // Complete registration -> commits once on redirect.
@@ -683,15 +815,24 @@ class _StubAuthCubit extends AuthCubit {
   _StubAuthCubit(super.authRepositoy);
 
   AuthStatus nextLoginStatus = AuthStatus.authenticated;
+  bool emitLoadingAfterSuccess = false;
 
   @override
   Future<void> login({
     required String email,
     required String password,
     Future<void> Function(BuildContext context)? navigate,
+    VoidCallback? onCredentialsVerified,
   }) async {
     emit(state.copyWith(status: AuthStatus.loading));
+    if (nextLoginStatus == AuthStatus.authenticated ||
+        nextLoginStatus == AuthStatus.biometricCheck) {
+      onCredentialsVerified?.call();
+    }
     emit(state.copyWith(status: nextLoginStatus));
+    if (emitLoadingAfterSuccess) {
+      emit(state.copyWith(status: AuthStatus.loading));
+    }
   }
 
   @override
