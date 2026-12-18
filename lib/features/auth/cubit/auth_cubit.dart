@@ -85,6 +85,7 @@ class AuthCubit extends Cubit<AuthState> {
     required String email,
     required String password,
     Future<void> Function(BuildContext context)? navigate,
+    VoidCallback? onCredentialsVerified,
   }) async {
     emit(state.copyWith(status: AuthStatus.loading));
     try {
@@ -127,6 +128,8 @@ class AuthCubit extends Cubit<AuthState> {
       final showBiometricCheck =
           biometricSetting == BiometricSetting.unknown &&
           userExt.tempUser == false;
+
+      onCredentialsVerified?.call();
 
       emit(
         state.copyWith(

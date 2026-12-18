@@ -92,6 +92,10 @@ class UsSignupCubit extends CommonCubit<UserExt, UsSignupCustom> {
 
       emitCustom(const UsSignupRedirectToAddMembers());
     } catch (e) {
+      final user = _authRepository.getCurrentUser();
+      if (user != null) {
+        emitData(user);
+      }
       emitSnackbarMessage(usSignupFailureMessage(e), isError: true);
     }
   }
