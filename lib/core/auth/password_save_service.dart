@@ -112,6 +112,11 @@ class MethodChannelPasswordSaveService extends PasswordSaveService {
       _log('Android Credential Manager savePassword result: ${result.name}');
       return result;
     } on MissingPluginException {
+      _log(
+        'Android Credential Manager channel not registered '
+        '(MissingPluginException)',
+        isWarning: true,
+      );
       return PasswordSaveResult.unsupported;
     } on PlatformException catch (e) {
       _log(

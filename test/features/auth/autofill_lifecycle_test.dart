@@ -928,10 +928,11 @@ void main() {
           debugDefaultTargetPlatformOverride = null;
         });
 
-        final logs = <String>[];
+        final logs = <({String message, bool isWarning})>[];
         final service = MethodChannelPasswordSaveService(
           channel: channel,
-          logger: (message, {isWarning = false}) => logs.add(message),
+          logger: (message, {isWarning = false}) =>
+              logs.add((message: message, isWarning: isWarning)),
         );
 
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -984,6 +985,15 @@ void main() {
             password: 'Secret123',
           ),
           PasswordSaveResult.unsupported,
+        );
+        expect(
+          logs.last,
+          (
+            message:
+                'Android Credential Manager channel not registered '
+                '(MissingPluginException)',
+            isWarning: true,
+          ),
         );
 
         // Blank credentials are rejected without invoking platform channel.

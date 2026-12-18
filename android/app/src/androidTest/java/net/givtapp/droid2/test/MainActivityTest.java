@@ -12,12 +12,9 @@ public class MainActivityTest {
     @Parameters(name = "{0}")
     public static Object[] testCases() {
         PatrolJUnitRunner instrumentation = (PatrolJUnitRunner) InstrumentationRegistry.getInstrumentation();
-        // replace "MainActivity.class" with "io.flutter.embedding.android.FlutterActivity.class"
-        // if in AndroidManifest.xml in manifest/application/activity you have
-        //     android:name="io.flutter.embedding.android.FlutterActivity"
-
-        // note we need to use FlutterFragmentActivity for our local auth plugin
-        instrumentation.setUp(io.flutter.embedding.android.FlutterFragmentActivity.class);
+        // MainActivity extends FlutterFragmentActivity (required by local_auth)
+        // and registers the app's native MethodChannels.
+        instrumentation.setUp(net.givtapp.droid2.MainActivity.class);
         instrumentation.waitForPatrolAppService();
         return instrumentation.listDartTests();
     }
