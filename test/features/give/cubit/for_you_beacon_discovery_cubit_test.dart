@@ -343,6 +343,100 @@ void main() {
         await closeCubit(tester, cubit);
       },
     );
+
+    testWidgets(
+      'retries scan after Bluetooth off/on while stop is in flight',
+      (tester) async {
+        final stopCompleter = Completer<bool>();
+        bleClient.onStopScan = () => stopCompleter.future;
+
+        final cubit = createCubit();
+        await startAndroidScan(tester, cubit);
+        expect(bleClient.startScanCalls, 1);
+
+        bleClient.emitAdapterState(BluetoothAdapterState.off);
+        await tester.pump();
+        expect(bleClient.stopScanCalls, 1);
+
+        bleClient.emitAdapterState(BluetoothAdapterState.on);
+        await tester.pump();
+        expect(bleClient.startScanCalls, 1);
+
+        bleClient
+          ..onStopScan = null
+          ..isScanningNow = false;
+        stopCompleter.complete(true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+
+        expect(bleClient.startScanCalls, 2);
+        await closeCubit(tester, cubit);
+      },
+    );
+
+    testWidgets(
+      'retries scan when app resumes while stop is in flight',
+      (tester) async {
+        final stopCompleter = Completer<bool>();
+        bleClient.onStopScan = () => stopCompleter.future;
+
+        final cubit = createCubit();
+        await startAndroidScan(tester, cubit);
+        expect(bleClient.startScanCalls, 1);
+
+        bleClient.emitAdapterState(BluetoothAdapterState.off);
+        await tester.pump();
+        expect(bleClient.stopScanCalls, 1);
+
+        bleClient.emitAdapterState(BluetoothAdapterState.on);
+        unawaited(cubit.onAppResumed());
+        await tester.pump();
+        expect(bleClient.startScanCalls, 1);
+
+        bleClient
+          ..onStopScan = null
+          ..isScanningNow = false;
+        stopCompleter.complete(true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+
+        expect(bleClient.startScanCalls, 2);
+        await closeCubit(tester, cubit);
+      },
+    );
+
+    testWidgets(
+      'retries scan after Bluetooth off/on during already-started recovery',
+      (tester) async {
+        final cubit = createCubit();
+        await startAndroidScan(tester, cubit);
+        expect(bleClient.startScanCalls, 1);
+
+        final stopCompleter = Completer<bool>();
+        bleClient
+          ..onStopScan = (() => stopCompleter.future)
+          ..emitScanError(_alreadyStartedError())
+          ..emitIsScanning(scanning: false);
+        await tester.pump();
+        expect(bleClient.stopScanCalls, 1);
+
+        bleClient.emitAdapterState(BluetoothAdapterState.off);
+        await tester.pump();
+        bleClient.emitAdapterState(BluetoothAdapterState.on);
+        await tester.pump();
+        expect(bleClient.startScanCalls, 1);
+
+        bleClient
+          ..onStopScan = null
+          ..isScanningNow = false;
+        stopCompleter.complete(true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+
+        expect(bleClient.startScanCalls, greaterThanOrEqualTo(2));
+        await closeCubit(tester, cubit);
+      },
+    );
   });
 
   group('async SCAN_FAILED_ALREADY_STARTED recovery', () {

@@ -87,6 +87,12 @@ class ForYouBeaconDiscoveryCubit
   int _consecutiveScanFailures = 0;
   bool _loggedAlreadyStartedRecoveryWarning = false;
 
+  /// Set when [_ensureScanning] is requested while a start, stop, or recovery
+  /// is in flight. Retried after stop returns to idle so adapter/resume
+  /// triggers are not dropped.
+  bool _pendingScanStart = false;
+  bool _retryingPendingScanStart = false;
+
   /// Prevents overlapping Android BLE/location `.request()` from init,
   /// resume, and the permission-dialog pause/resume cycle.
   bool _permissionsInFlight = false;
@@ -146,6 +152,7 @@ class ForYouBeaconDiscoveryCubit
         _isProcessingBeacon ||
         _phase != ForYouBeaconDiscoveryPhase.searching) {
       _scanState = _BleScanLifecycleState.idle;
+      _pendingScanStart = false;
       return true;
     }
     return false;
@@ -375,6 +382,7 @@ class ForYouBeaconDiscoveryCubit
       _scanEpoch++;
       _cancelScanTimers();
       _scanState = _BleScanLifecycleState.halted;
+      _pendingScanStart = false;
     }
   }
 
@@ -421,6 +429,7 @@ class ForYouBeaconDiscoveryCubit
 
     if (_consecutiveScanFailures >= _maxConsecutiveScanFailures) {
       _scanState = _BleScanLifecycleState.halted;
+      _pendingScanStart = false;
       _loggingInfo.error(
         'ForYou beacon scan recovery exhausted after '
         '$_consecutiveScanFailures attempts ($source): $error',
@@ -601,13 +610,42 @@ class ForYouBeaconDiscoveryCubit
     });
   }
 
+  bool _shouldQueueScanStart(_BleScanLifecycleState state) {
+    return state == _BleScanLifecycleState.starting ||
+        state == _BleScanLifecycleState.stopping ||
+        state == _BleScanLifecycleState.recovering;
+  }
+
+  Future<void> _retryPendingScanStart({required String reason}) async {
+    if (!_pendingScanStart || _retryingPendingScanStart) return;
+    if (_closing ||
+        _isProcessingBeacon ||
+        _phase != ForYouBeaconDiscoveryPhase.searching) {
+      _pendingScanStart = false;
+      return;
+    }
+    if (_scanState != _BleScanLifecycleState.idle) return;
+
+    _retryingPendingScanStart = true;
+    try {
+      await _ensureScanning(reason: reason);
+    } finally {
+      _retryingPendingScanStart = false;
+    }
+  }
+
   Future<void> _ensureScanning({required String reason}) async {
     if (_closing || _isProcessingBeacon) return;
     if (_phase != ForYouBeaconDiscoveryPhase.searching) return;
     if (_scanState != _BleScanLifecycleState.idle) {
+      if (_shouldQueueScanStart(_scanState)) {
+        _pendingScanStart = true;
+      }
       _logBle('ensureScanning skip: state=$_scanState (reason=$reason)');
       return;
     }
+
+    _pendingScanStart = false;
 
     if (_bleClient.isScanningNow) {
       _scanState = _BleScanLifecycleState.scanning;
@@ -684,6 +722,7 @@ class ForYouBeaconDiscoveryCubit
       if (_isStaleStart(epoch)) return;
       if (_consecutiveScanFailures >= _maxConsecutiveScanFailures) {
         _scanState = _BleScanLifecycleState.halted;
+        _pendingScanStart = false;
         return;
       }
       _scanState = _BleScanLifecycleState.recovering;
@@ -697,6 +736,7 @@ class ForYouBeaconDiscoveryCubit
     if (_isStaleStart(epoch)) return;
 
     _scanState = _BleScanLifecycleState.scanning;
+    _pendingScanStart = false;
     if (_bleClient.isScanningNow) {
       _armScanStabilityTimer(epoch);
     } else {
@@ -834,6 +874,9 @@ class ForYouBeaconDiscoveryCubit
           _scanState == _BleScanLifecycleState.stopping) {
         _scanState = _BleScanLifecycleState.idle;
       }
+    }
+    if (epoch == _scanEpoch) {
+      await _retryPendingScanStart(reason: 'pending_after_stop');
     }
   }
 
