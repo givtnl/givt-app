@@ -1,5 +1,8 @@
 import 'package:givt_app/features/give/utils/for_you_beacon_scan_errors.dart';
 
+/// Wait after invoking a platform stop on Android before starting a scan again.
+const Duration forYouBeaconAndroidStopSettleDelay = Duration(milliseconds: 150);
+
 /// Runs [startScan], and on SCAN_FAILED_ALREADY_STARTED stops on the platform,
 /// optionally settles, then retries [startScan] once.
 Future<void> startForYouBeaconScanWithAlreadyStartedRetry({
@@ -19,7 +22,7 @@ Future<void> startForYouBeaconScanWithAlreadyStartedRetry({
   }
   final stopped = await stopOnPlatform();
   if (androidSettleAfterPlatformStop && stopped) {
-    await wait(const Duration(milliseconds: 150));
+    await wait(forYouBeaconAndroidStopSettleDelay);
   }
   await startScan();
 }
