@@ -2303,19 +2303,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String permitBiometricQuestionWithType(Object value0) {
-    return 'Do you want to use $value0?';
+    return 'Log in faster with $value0';
   }
 
   @override
   String get permitBiometricExplanation =>
-      'Speed up the login process and keep you account secure';
+      'Skip the password next time and keep your account secure. You can change this anytime in Account settings.';
 
   @override
-  String get permitBiometricSkip => 'Skip for now';
+  String get permitBiometricSkip => 'Not now';
 
   @override
   String permitBiometricActivateWithType(Object value0) {
-    return 'Activate $value0';
+    return 'Enable $value0';
   }
 
   @override
@@ -5897,19 +5897,19 @@ class AppLocalizationsEnUs extends AppLocalizationsEn {
 
   @override
   String permitBiometricQuestionWithType(Object value0) {
-    return 'Do you want to use $value0?';
+    return 'Log in faster with $value0';
   }
 
   @override
   String get permitBiometricExplanation =>
-      'Speed up the login process and keep you account secure';
+      'Skip the password next time and keep your account secure. You can change this anytime in Account settings.';
 
   @override
-  String get permitBiometricSkip => 'Skip for now';
+  String get permitBiometricSkip => 'Not now';
 
   @override
   String permitBiometricActivateWithType(Object value0) {
-    return 'Activate $value0';
+    return 'Enable $value0';
   }
 
   @override

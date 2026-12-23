@@ -2313,19 +2313,19 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String permitBiometricQuestionWithType(Object value0) {
-    return 'Wil je gebruik maken van $value0?';
+    return 'Sneller inloggen met $value0';
   }
 
   @override
   String get permitBiometricExplanation =>
-      'Versnel het inlogproces en houd je account veilig';
+      'Sla de volgende keer je wachtwoord over en houd je account veilig. Je kunt dit altijd aanpassen in Accountinstellingen.';
 
   @override
-  String get permitBiometricSkip => 'Overslaan';
+  String get permitBiometricSkip => 'Niet nu';
 
   @override
   String permitBiometricActivateWithType(Object value0) {
-    return 'Activeer $value0';
+    return '$value0 inschakelen';
   }
 
   @override
