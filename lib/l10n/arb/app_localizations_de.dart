@@ -2323,15 +2323,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String permitBiometricQuestionWithType(Object value0) {
-    return 'Mit $value0 entsperren?';
+    return 'Schneller anmelden mit $value0';
   }
 
   @override
   String get permitBiometricExplanation =>
-      'Beschleunigen Sie den Anmeldevorgang und halten Sie Ihr Konto sicher';
+      'Überspringe beim nächsten Mal das Passwort und halte dein Konto sicher. Du kannst dies jederzeit in den Kontoeinstellungen ändern.';
 
   @override
-  String get permitBiometricSkip => 'Für jetzt überspringen';
+  String get permitBiometricSkip => 'Nicht jetzt';
 
   @override
   String permitBiometricActivateWithType(Object value0) {

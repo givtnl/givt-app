@@ -4143,25 +4143,25 @@ abstract class AppLocalizations {
   /// No description provided for @permitBiometricQuestionWithType.
   ///
   /// In en, this message translates to:
-  /// **'Do you want to use {value0}?'**
+  /// **'Log in faster with {value0}'**
   String permitBiometricQuestionWithType(Object value0);
 
   /// No description provided for @permitBiometricExplanation.
   ///
   /// In en, this message translates to:
-  /// **'Speed up the login process and keep you account secure'**
+  /// **'Skip the password next time and keep your account secure. You can change this anytime in Account settings.'**
   String get permitBiometricExplanation;
 
   /// No description provided for @permitBiometricSkip.
   ///
   /// In en, this message translates to:
-  /// **'Skip for now'**
+  /// **'Not now'**
   String get permitBiometricSkip;
 
   /// No description provided for @permitBiometricActivateWithType.
   ///
   /// In en, this message translates to:
-  /// **'Activate {value0}'**
+  /// **'Enable {value0}'**
   String permitBiometricActivateWithType(Object value0);
 
   /// No description provided for @youHaveBeenInvitedToImpactGroup.
