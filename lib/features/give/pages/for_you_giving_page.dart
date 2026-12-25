@@ -17,6 +17,7 @@ import 'package:givt_app/features/give/dialogs/donation_submission_timeout_dialo
 import 'package:givt_app/features/give/models/models.dart';
 import 'package:givt_app/features/give/utils/for_you_donation_transactions.dart';
 import 'package:givt_app/features/give/utils/for_you_giving_analytics.dart';
+import 'package:givt_app/features/give/utils/for_you_more_goals_sorting.dart';
 import 'package:givt_app/features/give/utils/offline_aware_organisation_goals_loader.dart';
 import 'package:givt_app/shared/models/analytics_event.dart';
 import 'package:givt_app/features/give/widgets/for_you_more_general_goals_sheet.dart';
@@ -69,20 +70,19 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
   };
 
   List<OrganisationQrCode> get _sheetAvailableQrCodes {
-    final qrCodes = _goalsResponse?.qrCodes ?? const <OrganisationQrCode>[];
-    return qrCodes
-        .where(
-          (q) => q.mediumId.isNotEmpty && q.allocationName.trim().isNotEmpty,
-        )
-        .where((q) => !_addedGeneralMediumIds.contains(q.mediumId))
-        .toList();
+    return selectAndSortAvailableMoreGoals(
+      qrCodes: _goalsResponse?.qrCodes ?? const <OrganisationQrCode>[],
+      addedMediumIds: _addedGeneralMediumIds,
+    );
   }
 
   bool get _showMoreGoalsLink =>
       !_isLoadingGoals &&
       _goalsResponse != null &&
-      _goalsResponse!.qrCodes.isNotEmpty &&
-      _sheetAvailableQrCodes.isNotEmpty &&
+      hasAvailableMoreGoals(
+        qrCodes: _goalsResponse!.qrCodes,
+        addedMediumIds: _addedGeneralMediumIds,
+      ) &&
       !widget.flowContext.restrictToEntryQrGoal &&
       !widget.flowContext.giveViaListOnly;
 
