@@ -68,6 +68,12 @@ class AuthCubit extends Cubit<AuthState> {
   bool get _isRefreshingInCurrentZone =>
       Zone.current[_inRefreshZoneKey] == true;
 
+  /// True when logout ran (or is running) while [checkAuth] / refresh work
+  /// was in flight. Callers must not emit [AuthStatus.authenticated] after
+  /// this becomes true.
+  bool get _lostSessionDuringAuthWork =>
+      isClosed || _isLoggingOut || state.status == AuthStatus.unauthenticated;
+
   Future<Session> _runRefreshToken() {
     return runZoned(
       _authRepositoy.refreshToken,
@@ -282,28 +288,38 @@ class AuthCubit extends Cubit<AuthState> {
 
       var needsReauthentication = false;
       if (isAppStartupCheck && _isOnline) {
-        try {
-          LoggingInfo.instance.info('Refreshing session on app startup');
-          session = await _runRefreshToken();
-        } on SocketException {
-          LoggingInfo.instance.info(
-            'No internet while refreshing session on startup; continuing offline',
-          );
-        } on Object catch (e, stackTrace) {
-          if (_isInvalidGrant(e)) {
-            LoggingInfo.instance.warning(
-              'Refresh token invalid on app startup, logging out: $e',
-              methodName: stackTrace.toString(),
-            );
-            await logout();
-            return;
-          }
-          LoggingInfo.instance.warning(
-            'Session refresh failed on app startup: $e',
-            methodName: stackTrace.toString(),
-          );
-          needsReauthentication = true;
+        LoggingInfo.instance.info('Refreshing session on app startup');
+        // Share [_inFlightRefresh] with mid-request 401 handling so startup
+        // cannot rotate the refresh token twice in parallel.
+        final refreshResult = await refreshSession(
+          emitAuthentication: false,
+          force: true,
+        );
+        if (_lostSessionDuringAuthWork) {
+          return;
         }
+        switch (refreshResult) {
+          case RefreshSessionResult.success:
+            if (state.session.accessToken.isNotEmpty) {
+              session = state.session;
+            }
+          case RefreshSessionResult.offline:
+            LoggingInfo.instance.info(
+              'No internet while refreshing session on startup; '
+              'continuing offline',
+            );
+          case RefreshSessionResult.invalidRefreshToken:
+            return;
+          case RefreshSessionResult.failure:
+            LoggingInfo.instance.warning(
+              'Session refresh failed on app startup',
+            );
+            needsReauthentication = true;
+        }
+      }
+
+      if (_lostSessionDuringAuthWork) {
+        return;
       }
 
       // Update notification id if needed
@@ -314,6 +330,10 @@ class AuthCubit extends Cubit<AuthState> {
       userExt = userExt.copyWith(
         notificationId: newNotificationId,
       );
+
+      if (_lostSessionDuringAuthWork) {
+        return;
+      }
 
       if (hasSession == null || hasSession != true) {
         emit(
@@ -349,6 +369,9 @@ class AuthCubit extends Cubit<AuthState> {
 
       _authRepositoy.setHasSessionInitialValue(true);
     } catch (e, stackTrace) {
+      if (_lostSessionDuringAuthWork) {
+        return;
+      }
       LoggingInfo.instance.error(
         e.toString(),
         methodName: stackTrace.toString(),
@@ -690,6 +713,9 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       LoggingInfo.instance.info('Refreshing session');
       final session = await _runRefreshToken();
+      if (_lostSessionDuringAuthWork) {
+        return RefreshSessionResult.invalidRefreshToken;
+      }
       emit(
         state.copyWith(
           status: emitAuthentication ? AuthStatus.authenticated : state.status,
@@ -700,11 +726,17 @@ class AuthCubit extends Cubit<AuthState> {
       return RefreshSessionResult.success;
     } on SocketException {
       log('No internet connection');
+      if (_lostSessionDuringAuthWork) {
+        return RefreshSessionResult.offline;
+      }
       if (emitAuthentication) {
         emit(state.copyWith(status: AuthStatus.noInternet));
       }
       return RefreshSessionResult.offline;
     } catch (e, stackTrace) {
+      if (_lostSessionDuringAuthWork) {
+        return RefreshSessionResult.invalidRefreshToken;
+      }
       if (_isInvalidGrant(e)) {
         LoggingInfo.instance.warning(
           'Refresh token invalid, logging out: $e',

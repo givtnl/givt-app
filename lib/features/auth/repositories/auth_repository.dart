@@ -136,6 +136,19 @@ class AuthRepositoyImpl with AuthRepository {
     newSession = newSession.copyWith(
       isLoggedIn: true,
     );
+
+    // A concurrent logout persists isLoggedIn: false. Do not write the
+    // refreshed tokens back over that logged-out session.
+    final latestSessionString = _prefs.getString(Session.tag);
+    if (latestSessionString != null) {
+      final latestSession = Session.fromJson(
+        jsonDecode(latestSessionString) as Map<String, dynamic>,
+      );
+      if (!latestSession.isLoggedIn) {
+        return latestSession;
+      }
+    }
+
     await _prefs.setString(
       Session.tag,
       jsonEncode(
