@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -50,6 +52,7 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
   int _selectedField = 0;
   bool _isLoadingGoals = true;
   bool _didStartGoalInitialization = false;
+  bool _isPromptingReauthentication = false;
   OrganisationGoalsResponse? _goalsResponse;
 
   static String decimalSeparatorForCountry(Country country) {
@@ -156,6 +159,15 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
           DonationSubmissionTimeoutDialog.show(context);
         }
         if (state.status == GiveStatus.error) {
+          final authState = context.read<AuthCubit>().state;
+          if (authState.status == AuthStatus.unauthenticated ||
+              authState.status == AuthStatus.unknown) {
+            return;
+          }
+          if (authState.needsReauthentication) {
+            unawaited(_promptReauthentication());
+            return;
+          }
           showDialog<void>(
             context: context,
             builder: (_) => WarningDialog(
@@ -492,6 +504,25 @@ class _ForYouGivingPageState extends State<ForYouGivingPage> {
         amountTexts: _controllers.map((c) => c.text).toList(),
       ),
     );
+  }
+
+  Future<void> _promptReauthentication() async {
+    if (!mounted || _isPromptingReauthentication) {
+      return;
+    }
+    _isPromptingReauthentication = true;
+    try {
+      await AuthUtils.checkToken(
+        context,
+        checkAuthRequest: CheckAuthRequest(
+          navigate: (navContext) async {
+            navContext.read<AuthCubit>().clearNeedsReauthentication();
+          },
+        ),
+      );
+    } finally {
+      _isPromptingReauthentication = false;
+    }
   }
 
   Future<void> _submit(
