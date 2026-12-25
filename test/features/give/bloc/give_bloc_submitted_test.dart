@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:givt_app/core/failures/failure.dart';
 import 'package:givt_app/features/donation_overview/models/donation_item.dart';
 import 'package:givt_app/features/external_donations/shared/models/external_donation.dart';
 import 'package:givt_app/features/external_donations/shared/models/external_donation_transaction.dart';
@@ -97,15 +98,169 @@ void main() {
 
     expect(givtRepository.submitCallCount, 0);
   });
+
+  test(
+    'For You submit emits error on empty 401 GivtServerFailure',
+    () async {
+      givtRepository.submitError = const GivtServerFailure(statusCode: 401);
+
+      bloc.add(
+        const GiveForYouSubmitDonations(
+          nameSpace: 'namespace.instance',
+          userGUID: 'user-guid',
+          donations: [testDonation],
+        ),
+      );
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.loading,
+          ),
+          isA<GiveState>().having((s) => s.status, 'status', GiveStatus.error),
+        ]),
+      );
+    },
+  );
+
+  test(
+    'For You submit emits error on non-JSON 502 GivtServerFailure',
+    () async {
+      givtRepository.submitError = const GivtServerFailure(
+        statusCode: 502,
+        body: {'raw': '<html>Bad Gateway</html>'},
+      );
+
+      bloc.add(
+        const GiveForYouSubmitDonations(
+          nameSpace: 'namespace.instance',
+          userGUID: 'user-guid',
+          donations: [testDonation],
+        ),
+      );
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.loading,
+          ),
+          isA<GiveState>().having((s) => s.status, 'status', GiveStatus.error),
+        ]),
+      );
+    },
+  );
+
+  test(
+    'For You submit emits error when getOrganisation throws empty 401 failure',
+    () async {
+      campaignRepository.getOrganisationError = const GivtServerFailure(
+        statusCode: 401,
+      );
+
+      bloc.add(
+        const GiveForYouSubmitDonations(
+          nameSpace: 'namespace.instance',
+          userGUID: 'user-guid',
+          donations: [testDonation],
+        ),
+      );
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.loading,
+          ),
+          isA<GiveState>().having((s) => s.status, 'status', GiveStatus.error),
+        ]),
+      );
+    },
+  );
+
+  test(
+    'For You submit emits submissionTimeout on empty 408 GivtServerFailure',
+    () async {
+      givtRepository.submitError = const GivtServerFailure(statusCode: 408);
+
+      bloc.add(
+        const GiveForYouSubmitDonations(
+          nameSpace: 'namespace.instance',
+          userGUID: 'user-guid',
+          donations: [testDonation],
+        ),
+      );
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.loading,
+          ),
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.submissionTimeout,
+          ),
+        ]),
+      );
+    },
+  );
+
+  test(
+    'For You submit emits duplicate gift status on empty 417 GivtServerFailure',
+    () async {
+      givtRepository.submitError = const GivtServerFailure(statusCode: 417);
+
+      bloc.add(
+        const GiveForYouSubmitDonations(
+          nameSpace: 'namespace.instance',
+          userGUID: 'user-guid',
+          donations: [testDonation],
+        ),
+      );
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.loading,
+          ),
+          isA<GiveState>().having(
+            (s) => s.status,
+            'status',
+            GiveStatus.donatedToSameOrganisationInLessThan30Seconds,
+          ),
+        ]),
+      );
+    },
+  );
 }
 
 class _FakeCampaignRepository with CampaignRepository {
   _FakeCampaignRepository(this.organisation);
 
   final Organisation organisation;
+  Object? getOrganisationError;
 
   @override
-  Future<Organisation> getOrganisation(String mediumId) async => organisation;
+  Future<Organisation> getOrganisation(String mediumId) async {
+    if (getOrganisationError != null) {
+      throw getOrganisationError!;
+    }
+    return organisation;
+  }
 
   @override
   Future<bool> saveLastDonation(Organisation organisation) async => true;
@@ -120,6 +275,7 @@ class _FakeCampaignRepository with CampaignRepository {
 
 class _FakeGivtRepository with GivtRepository {
   int submitCallCount = 0;
+  Object? submitError;
 
   @override
   Stream<void> get offlineQueueChanged => const Stream.empty();
@@ -136,6 +292,9 @@ class _FakeGivtRepository with GivtRepository {
     required Map<String, dynamic> body,
   }) async {
     submitCallCount++;
+    if (submitError != null) {
+      throw submitError!;
+    }
     return [101];
   }
 

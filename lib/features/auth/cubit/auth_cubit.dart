@@ -23,7 +23,8 @@ part 'auth_state.dart';
 /// Owns the EU / main-app OAuth session.
 ///
 /// Expected behaviour (online unless noted):
-/// * **App open:** silent refresh. Success keeps the user on home.
+/// * **App open & mid-request 401:** silent refresh. Success keeps the user
+///   on home (or retries the failed request).
 /// * **Refresh token rejected** (`invalid_grant`, or HTTP 400/401 from
 ///   `/oauth2/token` — often an empty body, with Bearer still sent):
 ///   [logout]. Do not keep a local session, do not set
@@ -53,6 +54,8 @@ class AuthCubit extends Cubit<AuthState> {
     });
   }
 
+  static final Object _inRefreshZoneKey = Object();
+
   final AuthRepository _authRepositoy;
   final NetworkInfo? _networkInfo;
   final Future<String> Function() _getLocalTimezone;
@@ -61,6 +64,16 @@ class AuthCubit extends Cubit<AuthState> {
   bool _isLoggingOut = false;
 
   bool get _isOnline => _networkInfo?.isConnected ?? true;
+
+  bool get _isRefreshingInCurrentZone =>
+      Zone.current[_inRefreshZoneKey] == true;
+
+  Future<Session> _runRefreshToken() {
+    return runZoned(
+      _authRepositoy.refreshToken,
+      zoneValues: {_inRefreshZoneKey: true},
+    );
+  }
 
   /// True when OAuth `/oauth2/token` rejected the session (expired/revoked
   /// refresh token). The token endpoint often returns 400/401 with an empty
@@ -271,7 +284,7 @@ class AuthCubit extends Cubit<AuthState> {
       if (isAppStartupCheck && _isOnline) {
         try {
           LoggingInfo.instance.info('Refreshing session on app startup');
-          session = await _authRepositoy.refreshToken();
+          session = await _runRefreshToken();
         } on SocketException {
           LoggingInfo.instance.info(
             'No internet while refreshing session on startup; continuing offline',
@@ -535,7 +548,7 @@ class AuthCubit extends Cubit<AuthState> {
     emit(state.copyWith(status: AuthStatus.loading));
 
     try {
-      final session = await _authRepositoy.refreshToken();
+      final session = await _runRefreshToken();
 
       final (userExt, _, amountPresets) =
           await _authRepositoy.isAuthenticated() ?? (null, null, null);
@@ -590,6 +603,46 @@ class AuthCubit extends Cubit<AuthState> {
         AuthGate.localAuthGracePeriod;
   }
 
+  /// Handles an HTTP 401 from an authenticated EU API request.
+  ///
+  /// Returns `true` when the caller should retry with a refreshed token,
+  /// and `false` otherwise.
+  Future<bool> handleUnauthorizedResponse({
+    String? failedAuthorizationHeader,
+  }) async {
+    if (isClosed ||
+        _isRefreshingInCurrentZone ||
+        _isLoggingOut ||
+        state.status == AuthStatus.unauthenticated) {
+      return false;
+    }
+
+    if (_wasAlreadyRefreshedFor(failedAuthorizationHeader)) {
+      return true;
+    }
+
+    final result = await refreshSession(
+      emitAuthentication: false,
+      force: true,
+    );
+    return result == RefreshSessionResult.success &&
+        state.session.accessToken.isNotEmpty;
+  }
+
+  bool _wasAlreadyRefreshedFor(String? failedAuthorizationHeader) {
+    if (failedAuthorizationHeader == null ||
+        failedAuthorizationHeader.isEmpty) {
+      return false;
+    }
+    if (state.needsReauthentication ||
+        !state.session.isLoggedIn ||
+        state.session.accessToken.isEmpty ||
+        state.session.isExpired) {
+      return false;
+    }
+    return failedAuthorizationHeader != 'Bearer ${state.session.accessToken}';
+  }
+
   /// Refreshes the OAuth session.
   ///
   /// Returns [RefreshSessionResult.success] when a new session is stored,
@@ -605,6 +658,9 @@ class AuthCubit extends Cubit<AuthState> {
     bool emitAuthentication = true,
     bool force = false,
   }) async {
+    if (_isRefreshingInCurrentZone) {
+      return RefreshSessionResult.failure;
+    }
     if (!force &&
         !state.needsReauthentication &&
         state.session.isLoggedIn &&
@@ -633,7 +689,7 @@ class AuthCubit extends Cubit<AuthState> {
     if (emitAuthentication) emit(state.copyWith(status: AuthStatus.loading));
     try {
       LoggingInfo.instance.info('Refreshing session');
-      final session = await _authRepositoy.refreshToken();
+      final session = await _runRefreshToken();
       emit(
         state.copyWith(
           status: emitAuthentication ? AuthStatus.authenticated : state.status,
@@ -661,9 +717,12 @@ class AuthCubit extends Cubit<AuthState> {
         e.toString(),
         methodName: stackTrace.toString(),
       );
-      if (emitAuthentication) {
-        emit(state.copyWith(status: AuthStatus.failure));
-      }
+      emit(
+        state.copyWith(
+          status: emitAuthentication ? AuthStatus.failure : state.status,
+          needsReauthentication: true,
+        ),
+      );
       return RefreshSessionResult.failure;
     }
   }

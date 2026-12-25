@@ -8,6 +8,7 @@ import 'package:givt_app/core/enums/enums.dart';
 import 'package:givt_app/core/network/network.dart';
 import 'package:givt_app/core/network/request_helper.dart';
 import 'package:givt_app/core/notification/notification.dart';
+import 'package:givt_app/features/auth/cubit/auth_cubit.dart';
 import 'package:givt_app/features/auth/repositories/auth_repository.dart';
 import 'package:givt_app/features/donation_overview/injection.dart';
 import 'package:givt_app/features/personal_summary/injection.dart';
@@ -133,6 +134,12 @@ void initRepositories() {
       () => AuthRepositoyImpl(
         getIt(),
         getIt(),
+      ),
+    )
+    ..registerLazySingleton<AuthCubit>(
+      () => AuthCubit(
+        getIt<AuthRepository>(),
+        networkInfo: getIt<NetworkInfo>(),
       ),
     )
     ..registerLazySingleton<ImagePicker>(ImagePicker.new)
