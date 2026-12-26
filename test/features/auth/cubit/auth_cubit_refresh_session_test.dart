@@ -71,7 +71,7 @@ void main() {
     });
 
     test(
-      'does not change status on failure when emitAuthentication is false',
+      'sets needsReauthentication on failure when emitAuthentication is false',
       () async {
         repository.refreshError = Exception('refresh failed');
         cubit.emit(
@@ -84,6 +84,7 @@ void main() {
 
         expect(result, RefreshSessionResult.failure);
         expect(cubit.state.status, AuthStatus.authenticated);
+        expect(cubit.state.needsReauthentication, isTrue);
       },
     );
 
@@ -125,6 +126,7 @@ void main() {
 
         expect(result, RefreshSessionResult.offline);
         expect(cubit.state.status, AuthStatus.authenticated);
+        expect(cubit.state.needsReauthentication, isFalse);
       },
     );
 
@@ -229,6 +231,70 @@ void main() {
       expect(cubit.state.status, AuthStatus.unauthenticated);
       expect(repository.logoutCallCount, 1);
     });
+
+    test(
+      'handleUnauthorizedResponse returns false without refreshing when '
+      'unauthenticated',
+      () async {
+        cubit.emit(cubit.state.copyWith(status: AuthStatus.unauthenticated));
+
+        final shouldRetry = await cubit.handleUnauthorizedResponse(
+          failedAuthorizationHeader: 'Bearer old-access',
+        );
+
+        expect(shouldRetry, isFalse);
+        expect(repository.refreshCallCount, 0);
+      },
+    );
+
+    test(
+      'handleUnauthorizedResponse returns true without refreshing when session '
+      'already has a newer valid token',
+      () async {
+        cubit.emit(
+          cubit.state.copyWith(
+            status: AuthStatus.authenticated,
+            session: refreshedSession(),
+          ),
+        );
+
+        final shouldRetry = await cubit.handleUnauthorizedResponse(
+          failedAuthorizationHeader: 'Bearer old-access',
+        );
+
+        expect(shouldRetry, isTrue);
+        expect(repository.refreshCallCount, 0);
+      },
+    );
+
+    test(
+      'handleUnauthorizedResponse returns false when refresh returns empty '
+      'session',
+      () async {
+        repository.refreshResult = const Session.empty();
+        cubit.emit(
+          cubit.state.copyWith(
+            status: AuthStatus.authenticated,
+            session: Session(
+              email: 'user@example.com',
+              userGUID: 'guid',
+              accessToken: 'old-access',
+              refreshToken: 'old-refresh',
+              expires: '2000-01-01T00:00:00.000Z',
+              expiresIn: 0,
+              isLoggedIn: true,
+            ),
+          ),
+        );
+
+        final shouldRetry = await cubit.handleUnauthorizedResponse(
+          failedAuthorizationHeader: 'Bearer old-access',
+        );
+
+        expect(shouldRetry, isFalse);
+        expect(repository.refreshCallCount, 1);
+      },
+    );
   });
 }
 

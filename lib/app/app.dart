@@ -33,10 +33,17 @@ class App extends StatefulWidget {
 class _AppState extends State<App> {
   GlobalKey<AppThemeSwitcherWidgetState> themeKey =
       GlobalKey<AppThemeSwitcherWidgetState>();
+  late final AuthCubit _authCubit;
 
   @override
   void initState() {
     super.initState();
+
+    _authCubit = getIt<AuthCubit>();
+    if (!getIt.isRegistered<RequestHelper>() ||
+        getIt<RequestHelper>().hasInitializedCertificates) {
+      unawaited(_authCubit.checkAuth(isAppStartupCheck: true));
+    }
 
     // Make the status bar transparent on Android
     SystemChrome.setSystemUIOverlayStyle(
@@ -82,19 +89,8 @@ class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) => MultiBlocProvider(
         providers: [
-          BlocProvider(
-            create: (_) {
-              final authCubit = AuthCubit(
-                getIt(),
-                networkInfo: getIt(),
-              );
-              if (!getIt.isRegistered<RequestHelper>() ||
-                  getIt<RequestHelper>().hasInitializedCertificates) {
-                unawaited(authCubit.checkAuth(isAppStartupCheck: true));
-              }
-              return authCubit;
-            },
-            lazy: false,
+          BlocProvider<AuthCubit>.value(
+            value: _authCubit,
           ),
           BlocProvider(
             create: (_) => InfraCubit(

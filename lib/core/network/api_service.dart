@@ -58,9 +58,9 @@ class APIService {
     final url = Uri.https(_apiURL, '/api/v2/UsersExtension/$guid');
     final response = await client.get(url);
     if (response.statusCode >= 400) {
-      throw GivtServerFailure(
+      throw GivtServerFailure.fromHttpResponse(
         statusCode: response.statusCode,
-        body: jsonDecode(response.body) as Map<String, dynamic>,
+        body: response.body,
       );
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -131,9 +131,9 @@ class APIService {
     );
     final response = await client.get(url);
     if (response.statusCode >= 400) {
-      throw GivtServerFailure(
+      throw GivtServerFailure.fromHttpResponse(
         statusCode: response.statusCode,
-        body: jsonDecode(response.body) as Map<String, dynamic>,
+        body: response.body,
       );
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -157,30 +157,27 @@ class APIService {
     required String guid,
   }) async {
     final url = Uri.https(_apiURL, '/api/v2/users/$guid/givts');
-    return client
-        .post(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          encoding: Encoding.getByName('utf-8'),
-          body: jsonEncode(body),
-        )
-        .then((response) {
-          if (response.statusCode >= 400) {
-            throw GivtServerFailure(
-              statusCode: response.statusCode,
-              body: jsonDecode(response.body) as Map<String, dynamic>,
-            );
-          }
-          if (response.statusCode >= 200 && response.statusCode < 300) {
-            final body = jsonDecode(response.body) as Map<String, dynamic>;
-            final ids = body['TransactionIds'] as List<dynamic>;
-            return ids.map((e) => e as int).toList();
-          }
+    final response = await client.post(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      encoding: Encoding.getByName('utf-8'),
+      body: jsonEncode(body),
+    );
+    if (response.statusCode >= 400) {
+      throw GivtServerFailure.fromHttpResponse(
+        statusCode: response.statusCode,
+        body: response.body,
+      );
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final responseBody = jsonDecode(response.body) as Map<String, dynamic>;
+      final ids = responseBody['TransactionIds'] as List<dynamic>;
+      return ids.map((e) => e as int).toList();
+    }
 
-          return [];
-        });
+    return [];
   }
 
   Future<String> signSepaMandate(

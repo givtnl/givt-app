@@ -191,7 +191,79 @@ void main() {
       expect(cubit.state.needsReauthentication, isFalse);
       expect(repository.refreshCallCount, 0);
     });
+
+    test(
+      'startup refresh shares one in-flight token refresh '
+      'with a concurrent 401',
+      () async {
+        repository.refreshResult = refreshedSession;
+        repository.refreshGate = Completer<void>();
+        cubit = AuthCubit(
+          repository,
+          networkInfo: _FakeNetworkInfo(isConnected: true),
+        );
+        cubit.emit(
+          cubit.state.copyWith(
+            status: AuthStatus.authenticated,
+            user: user,
+            session: loggedInSession,
+          ),
+        );
+
+        final startup = cubit.checkAuth(isAppStartupCheck: true);
+        await _waitFor(() => repository.refreshCallCount == 1);
+
+        final unauthorized = cubit.handleUnauthorizedResponse(
+          failedAuthorizationHeader: 'Bearer access',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(repository.refreshCallCount, 1);
+
+        repository.refreshGate!.complete();
+        await Future.wait([startup, unauthorized]);
+
+        expect(repository.refreshCallCount, 1);
+        expect(cubit.state.status, AuthStatus.authenticated);
+        expect(cubit.state.session.accessToken, 'new-access');
+      },
+    );
+
+    test(
+      'checkAuth does not restore authenticated after a concurrent logout',
+      () async {
+        repository.refreshResult = refreshedSession;
+        repository.refreshGate = Completer<void>();
+        cubit = AuthCubit(
+          repository,
+          networkInfo: _FakeNetworkInfo(isConnected: true),
+        );
+
+        final startup = cubit.checkAuth(isAppStartupCheck: true);
+        await _waitFor(() => repository.refreshCallCount == 1);
+
+        await cubit.logout();
+        expect(cubit.state.status, AuthStatus.unauthenticated);
+
+        repository.refreshGate!.complete();
+        await startup;
+
+        expect(cubit.state.status, AuthStatus.unauthenticated);
+        expect(cubit.state.session.accessToken, isEmpty);
+        expect(repository.logoutCallCount, 1);
+      },
+    );
   });
+}
+
+Future<void> _waitFor(bool Function() condition) async {
+  for (var i = 0; i < 50; i++) {
+    if (condition()) {
+      return;
+    }
+    await Future<void>.delayed(Duration.zero);
+  }
+  fail('Condition was not met in time');
 }
 
 class _FakeNetworkInfo implements NetworkInfo {
@@ -212,6 +284,7 @@ class _FakeAuthRepository with AuthRepository {
 
   Object? refreshError;
   Session? refreshResult;
+  Completer<void>? refreshGate;
   int refreshCallCount = 0;
   int logoutCallCount = 0;
 
@@ -222,6 +295,10 @@ class _FakeAuthRepository with AuthRepository {
   @override
   Future<Session> refreshToken({bool refreshUserExt = false}) async {
     refreshCallCount++;
+    final gate = refreshGate;
+    if (gate != null) {
+      await gate.future;
+    }
     if (refreshError != null) {
       throw refreshError!;
     }
@@ -243,6 +320,7 @@ class _FakeAuthRepository with AuthRepository {
   @override
   Future<bool> logout() async {
     logoutCallCount++;
+    _sessionController.add(false);
     return true;
   }
 
